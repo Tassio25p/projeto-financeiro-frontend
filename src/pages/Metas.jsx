@@ -1,6 +1,13 @@
 import { useEffect, useState } from 'react';
+import { Plus, Target, Trash2, Edit3, CheckCircle2, Calendar } from 'lucide-react';
+import { toast } from 'sonner';
+
 import Modal from '../components/Modal';
-import { formatCurrency, formatDate } from '../utils/formatters';
+import ConfirmModal from '../components/ConfirmModal';
+import EmptyState from '../components/EmptyState';
+import { SkeletonCard } from '../components/Skeleton';
+import { formatDate } from '../utils/formatters';
+import { usePrivacy } from '../context/PrivacyContext';
 import {
   getGoals,
   createGoal,
@@ -17,20 +24,23 @@ const emptyForm = {
 };
 
 export default function Metas() {
+  const { formatAmount } = usePrivacy();
+
   const [goals, setGoals] = useState([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(emptyForm);
 
+  const [deletingId, setDeletingId] = useState(null);
+  const [isConfirmDeleteOpen, setIsConfirmDeleteOpen] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
-  const [message, setMessage] = useState('');
 
   async function loadGoals() {
     try {
       setLoading(true);
-      setError('');
 
       const data = await getGoals();
 
@@ -45,7 +55,7 @@ export default function Metas() {
 
       setGoals(formattedGoals);
     } catch (err) {
-      setError(err.message || 'Erro ao carregar metas.');
+      toast.error(err.message || 'Erro ao carregar metas.');
     } finally {
       setLoading(false);
     }
@@ -58,7 +68,6 @@ export default function Metas() {
   function openCreateModal() {
     setEditingId(null);
     setForm(emptyForm);
-    setError('');
     setIsModalOpen(true);
   }
 
@@ -71,15 +80,12 @@ export default function Metas() {
       deadline: goal.deadline || '',
       status: goal.status || 'ativa',
     });
-    setError('');
     setIsModalOpen(true);
   }
 
   async function handleSubmit(event) {
     event.preventDefault();
     setSaving(true);
-    setError('');
-    setMessage('');
 
     try {
       const payload = {
@@ -92,10 +98,10 @@ export default function Metas() {
 
       if (editingId) {
         await updateGoalApi(editingId, payload);
-        setMessage('Meta atualizada com sucesso.');
+        toast.success('Meta atualizada com sucesso!');
       } else {
         await createGoal(payload);
-        setMessage('Meta criada com sucesso.');
+        toast.success('Meta criada com sucesso!');
       }
 
       await loadGoals();
@@ -103,151 +109,154 @@ export default function Metas() {
       setIsModalOpen(false);
       setEditingId(null);
       setForm(emptyForm);
-
-      setTimeout(() => setMessage(''), 2500);
     } catch (err) {
-      setError(err.message || 'Erro ao salvar meta.');
+      toast.error(err.message || 'Erro ao salvar meta.');
     } finally {
       setSaving(false);
     }
   }
 
-  async function handleDelete(id) {
-    const confirmDelete = window.confirm(
-      'Tem certeza que deseja excluir esta meta?'
-    );
+  function requestDelete(id) {
+    setDeletingId(id);
+    setIsConfirmDeleteOpen(true);
+  }
 
-    if (!confirmDelete) {
-      return;
-    }
+  async function confirmDelete() {
+    if (!deletingId) return;
+    setIsDeleting(true);
 
     try {
-      setError('');
-      setMessage('');
-
-      await deleteGoalApi(id);
+      await deleteGoalApi(deletingId);
+      toast.success('Meta excluída com sucesso.');
       await loadGoals();
-
-      setMessage('Meta excluída com sucesso.');
-      setTimeout(() => setMessage(''), 2500);
     } catch (err) {
-      setError(err.message || 'Erro ao excluir meta.');
+      toast.error(err.message || 'Erro ao excluir meta.');
+    } finally {
+      setIsDeleting(false);
+      setIsConfirmDeleteOpen(false);
+      setDeletingId(null);
     }
   }
 
   return (
     <div className="space-y-8 max-w-7xl mx-auto">
+      {/* Cabeçalho */}
       <div className="flex flex-col md:flex-row justify-between md:items-center gap-4">
         <div>
-          <h2 className="text-3xl font-black text-gray-800">
+          <h2 className="text-3xl font-black text-gray-900 dark:text-white">
             Metas Financeiras
           </h2>
-          <p className="text-gray-500 text-sm mt-1">
-            Acompanhe objetivos e valores guardados.
+          <p className="text-gray-500 dark:text-gray-400 text-sm mt-1">
+            Acompanhe a evolução dos seus sonhos e economias.
           </p>
         </div>
 
         <button
           onClick={openCreateModal}
-          className="bg-brand-teal text-white px-5 py-3 rounded-xl font-bold shadow hover:bg-teal-700 transition"
+          className="inline-flex items-center gap-2 bg-gradient-to-r from-teal-600 to-teal-500 text-white px-5 py-3 rounded-xl font-bold shadow-md hover:from-teal-700 hover:to-teal-600 transition"
         >
+          <Plus className="w-5 h-5" />
           Nova Meta
         </button>
       </div>
 
-      {message && (
-        <div className="bg-teal-50 text-brand-teal rounded-xl px-4 py-3 font-bold text-sm">
-          {message}
-        </div>
-      )}
-
-      {error && (
-        <div className="bg-red-50 text-red-600 rounded-xl px-4 py-3 font-bold text-sm">
-          {error}
-        </div>
-      )}
-
       {loading ? (
-        <div className="bg-white p-8 rounded-2xl border border-gray-100 text-center text-gray-400 font-bold">
-          Carregando metas...
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+          <SkeletonCard />
+          <SkeletonCard />
+          <SkeletonCard />
         </div>
       ) : (
         <>
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
             {goals.map((goal) => {
-              const progress = Math.min(
-                100,
-                Math.round(
-                  (Number(goal.saved) / Number(goal.target || 1)) * 100
-                )
-              );
+              const targetNum = Number(goal.target || 1);
+              const savedNum = Number(goal.saved || 0);
+              const progress = Math.min(100, Math.round((savedNum / targetNum) * 100));
+              const remaining = Math.max(0, targetNum - savedNum);
+
+              let statusBadge = 'bg-teal-50 text-teal-600 dark:bg-teal-900/30 dark:text-teal-400';
+              let statusLabel = 'Ativa';
+
+              if (goal.status === 'concluida' || progress >= 100) {
+                statusBadge = 'bg-emerald-50 text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-400';
+                statusLabel = 'Concluída';
+              } else if (goal.status === 'cancelada') {
+                statusBadge = 'bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-400';
+                statusLabel = 'Cancelada';
+              }
 
               return (
                 <div
                   key={goal.id}
-                  className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm"
+                  className="bg-white dark:bg-gray-800 p-6 rounded-2xl border border-gray-100 dark:border-gray-700/60 shadow-sm flex flex-col justify-between"
                 >
-                  <div className="flex justify-between gap-4">
-                    <div>
-                      <h3 className="text-xl font-black text-gray-800">
-                        {goal.title}
-                      </h3>
+                  <div>
+                    <div className="flex justify-between items-start gap-4">
+                      <div>
+                        <h3 className="text-xl font-black text-gray-900 dark:text-white">
+                          {goal.title}
+                        </h3>
 
-                      <p className="text-sm text-gray-400 mt-1">
-                        Prazo:{' '}
-                        {goal.deadline
-                          ? formatDate(goal.deadline)
-                          : 'Sem prazo'}
-                      </p>
+                        <p className="text-xs text-gray-400 dark:text-gray-500 mt-1 flex items-center gap-1">
+                          <Calendar className="w-3.5 h-3.5" />
+                          <span>Prazo: {goal.deadline ? formatDate(goal.deadline) : 'Sem prazo'}</span>
+                        </p>
+                      </div>
 
-                      <p className="text-xs text-gray-400 mt-1">
-                        Status:{' '}
-                        <span className="font-bold">
-                          {goal.status === 'concluida'
-                            ? 'Concluída'
-                            : goal.status === 'cancelada'
-                              ? 'Cancelada'
-                              : 'Ativa'}
-                        </span>
-                      </p>
-                    </div>
-
-                    <span className="text-brand-teal font-black">
-                      {progress}%
-                    </span>
-                  </div>
-
-                  <div className="mt-6">
-                    <div className="h-3 bg-gray-100 rounded-full overflow-hidden">
-                      <div
-                        className="h-full bg-brand-teal rounded-full"
-                        style={{ width: `${progress}%` }}
-                      />
-                    </div>
-
-                    <div className="flex justify-between mt-3 text-sm">
-                      <span className="font-bold text-gray-600">
-                        {formatCurrency(goal.saved)}
-                      </span>
-
-                      <span className="font-bold text-gray-400">
-                        {formatCurrency(goal.target)}
+                      <span className={`text-xs font-black px-3 py-1 rounded-full ${statusBadge}`}>
+                        {statusLabel}
                       </span>
                     </div>
+
+                    {/* Barra de Progresso e Percentual Acumulado */}
+                    <div className="mt-6 space-y-2">
+                      <div className="flex justify-between items-center text-xs">
+                        <span className="font-bold text-gray-500 dark:text-gray-400">Progresso Guardado</span>
+                        <span className="font-black text-teal-600 dark:text-teal-400 text-sm">{progress}%</span>
+                      </div>
+
+                      <div className="h-3 bg-gray-100 dark:bg-gray-700 rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-gradient-to-r from-teal-500 to-teal-400 rounded-full transition-all duration-500"
+                          style={{ width: `${progress}%` }}
+                        />
+                      </div>
+
+                      <div className="flex justify-between mt-3 text-xs">
+                        <div>
+                          <span className="text-gray-400 block">Acumulado</span>
+                          <span className="font-black text-gray-900 dark:text-white">{formatAmount(savedNum)}</span>
+                        </div>
+
+                        <div className="text-right">
+                          <span className="text-gray-400 block">Objetivo Alvo</span>
+                          <span className="font-bold text-gray-600 dark:text-gray-300">{formatAmount(targetNum)}</span>
+                        </div>
+                      </div>
+
+                      {progress < 100 && (
+                        <p className="text-xs text-gray-400 mt-2 font-medium">
+                          Faltam <strong className="text-gray-700 dark:text-gray-200">{formatAmount(remaining)}</strong> para atingir a meta!
+                        </p>
+                      )}
+                    </div>
                   </div>
 
-                  <div className="flex gap-2 mt-6">
+                  <div className="flex gap-2 mt-6 pt-4 border-t border-gray-100 dark:border-gray-700/50">
                     <button
                       onClick={() => openEditModal(goal)}
-                      className="flex-1 bg-teal-50 text-brand-teal py-2 rounded-xl font-black hover:bg-teal-100 transition"
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-200 py-2 rounded-xl text-xs font-bold transition"
                     >
+                      <Edit3 className="w-3.5 h-3.5" />
                       Editar
                     </button>
 
                     <button
-                      onClick={() => handleDelete(goal.id)}
-                      className="flex-1 bg-red-50 text-red-500 py-2 rounded-xl font-black hover:bg-red-100 transition"
+                      onClick={() => requestDelete(goal.id)}
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 bg-red-50 dark:bg-red-900/20 hover:bg-red-100 text-red-600 dark:text-red-400 py-2 rounded-xl text-xs font-bold transition"
                     >
+                      <Trash2 className="w-3.5 h-3.5" />
                       Excluir
                     </button>
                   </div>
@@ -257,13 +266,30 @@ export default function Metas() {
           </div>
 
           {goals.length === 0 && (
-            <div className="bg-white p-8 rounded-2xl border border-gray-100 text-center text-gray-400">
-              Nenhuma meta cadastrada.
-            </div>
+            <EmptyState
+              icon={Target}
+              title="Nenhuma meta cadastrada"
+              description="Crie seu primeiro objetivo financeiro para acompanhar suas economias."
+              actionLabel="Criar Primeira Meta"
+              onAction={openCreateModal}
+            />
           )}
         </>
       )}
 
+      {/* Modal de Confirmação de Exclusão */}
+      <ConfirmModal
+        isOpen={isConfirmDeleteOpen}
+        title="Excluir Meta Financeira"
+        message="Tem certeza que deseja excluir esta meta? O progresso não poderá ser recuperado."
+        confirmText="Sim, Excluir"
+        isDestructive={true}
+        isLoading={isDeleting}
+        onConfirm={confirmDelete}
+        onCancel={() => setIsConfirmDeleteOpen(false)}
+      />
+
+      {/* Modal de Criação / Edição */}
       <Modal
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
@@ -271,80 +297,71 @@ export default function Metas() {
       >
         <form className="space-y-4" onSubmit={handleSubmit}>
           <div>
-            <label className="block text-sm font-bold text-gray-700 mb-1">
-              Nome da meta
+            <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-1">
+              Nome da Meta
             </label>
-
             <input
               required
               value={form.title}
               onChange={(e) => setForm({ ...form, title: e.target.value })}
-              className="w-full px-4 py-2 border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-teal-100"
-              placeholder="Ex: Comprar notebook"
+              className="w-full px-4 py-2.5 border border-gray-200 dark:border-gray-700 rounded-xl outline-none bg-white dark:bg-gray-800 text-gray-900 dark:text-white"
+              placeholder="Ex: Reserva de Emergência, Viagem, Carro..."
             />
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div>
-              <label className="block text-sm font-bold text-gray-700 mb-1">
-                Valor alvo
+              <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-1">
+                Valor Alvo (R$)
               </label>
-
               <input
                 required
                 type="number"
-                min="0"
+                min="0.01"
                 step="0.01"
                 value={form.target}
-                onChange={(e) =>
-                  setForm({ ...form, target: e.target.value })
-                }
-                className="w-full px-4 py-2 border border-gray-200 rounded-xl outline-none"
+                onChange={(e) => setForm({ ...form, target: e.target.value })}
+                className="w-full px-4 py-2.5 border border-gray-200 dark:border-gray-700 rounded-xl outline-none bg-white dark:bg-gray-800 text-gray-900 dark:text-white"
+                placeholder="0,00"
               />
             </div>
 
             <div>
-              <label className="block text-sm font-bold text-gray-700 mb-1">
-                Valor guardado
+              <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-1">
+                Valor Guardado (R$)
               </label>
-
               <input
                 type="number"
                 min="0"
                 step="0.01"
                 value={form.saved}
-                onChange={(e) =>
-                  setForm({ ...form, saved: e.target.value })
-                }
-                className="w-full px-4 py-2 border border-gray-200 rounded-xl outline-none"
+                onChange={(e) => setForm({ ...form, saved: e.target.value })}
+                className="w-full px-4 py-2.5 border border-gray-200 dark:border-gray-700 rounded-xl outline-none bg-white dark:bg-gray-800 text-gray-900 dark:text-white"
+                placeholder="0,00"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-sm font-bold text-gray-700 mb-1">
-              Prazo
+            <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-1">
+              Data Limite (Opcional)
             </label>
-
             <input
               type="date"
               value={form.deadline}
-              onChange={(e) =>
-                setForm({ ...form, deadline: e.target.value })
-              }
-              className="w-full px-4 py-2 border border-gray-200 rounded-xl outline-none"
+              onChange={(e) => setForm({ ...form, deadline: e.target.value })}
+              className="w-full px-4 py-2.5 border border-gray-200 dark:border-gray-700 rounded-xl outline-none bg-white dark:bg-gray-800 text-gray-900 dark:text-white"
             />
           </div>
 
           <div>
-            <label className="block text-sm font-bold text-gray-700 mb-1">
-              Status
+            <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-1">
+              Status da Meta
             </label>
-
             <select
               value={form.status}
               onChange={(e) => setForm({ ...form, status: e.target.value })}
-              className="w-full px-4 py-2 border border-gray-200 rounded-xl outline-none bg-white"
+              className="w-full px-4 py-2.5 border border-gray-200 dark:border-gray-700 rounded-xl outline-none bg-white dark:bg-gray-800 text-gray-900 dark:text-white"
             >
               <option value="ativa">Ativa</option>
               <option value="concluida">Concluída</option>
@@ -354,7 +371,7 @@ export default function Metas() {
 
           <button
             disabled={saving}
-            className="w-full bg-brand-teal text-white py-3 rounded-xl font-black shadow hover:bg-teal-700 transition disabled:opacity-60 disabled:cursor-not-allowed"
+            className="w-full bg-gradient-to-r from-teal-600 to-teal-500 text-white py-3 rounded-xl font-black shadow-md hover:from-teal-700 hover:to-teal-600 transition disabled:opacity-60 disabled:cursor-not-allowed"
           >
             {saving ? 'Salvando...' : 'Salvar Meta'}
           </button>
@@ -362,4 +379,4 @@ export default function Metas() {
       </Modal>
     </div>
   );
-}
+}

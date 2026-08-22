@@ -1,48 +1,38 @@
 // URL base da API.
-// No desenvolvimento local vem de: VITE_API_URL=http://127.0.0.1:8000
-const API_URL = import.meta.env.VITE_API_URL;
+const API_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000';
 
-// Nome da chave usada para guardar o token no localStorage
-const TOKEN_KEY = 'financas-token';
-
-// Salva o token JWT no navegador após login
-export function saveToken(token) {
-  localStorage.setItem(TOKEN_KEY, token);
-}
-
-// Busca o token salvo no navegador
-export function getToken() {
-  return localStorage.getItem(TOKEN_KEY);
-}
-
-// Remove o token do navegador ao fazer logout
-export function removeToken() {
-  localStorage.removeItem(TOKEN_KEY);
+// Remove dados da sessão e realiza logout via API
+export async function removeToken() {
+  try {
+    await logoutApi();
+  } catch {
+    // Ignora falhas de rede durante logout
+  }
   localStorage.removeItem('financas-app-data-v2');
   localStorage.removeItem('financas-auth');
-
   window.dispatchEvent(new Event('auth-changed'));
 }
-// Monta os headers padrão das requisições
-function getHeaders(auth = false) {
-  const headers = {
-    'Content-Type': 'application/json',
-  };
 
-  if (auth) {
-    const token = getToken();
-
-    if (token) {
-      headers.Authorization = `Bearer ${token}`;
-    }
-  }
-
-  return headers;
+export function logoutApi() {
+  return request('/auth/logout', {
+    method: 'POST',
+    headers: getHeaders(),
+  });
 }
 
-// Função genérica para fazer requisições para a API
+// Monta os headers padrão das requisições
+function getHeaders() {
+  return {
+    'Content-Type': 'application/json',
+  };
+}
+
+// Função genérica para fazer requisições enviando cookies HttpOnly (credentials: 'include')
 async function request(endpoint, options = {}) {
-  const response = await fetch(`${API_URL}${endpoint}`, options);
+  const response = await fetch(`${API_URL}${endpoint}`, {
+    ...options,
+    credentials: 'include',
+  });
 
   const contentType = response.headers.get('content-type');
 
@@ -64,6 +54,9 @@ async function request(endpoint, options = {}) {
 // AUTENTICAÇÃO
 // ==========================
 
+// Client ID do Google OAuth 2.0
+export const GOOGLE_CLIENT_ID = '122505319139-lvkr0ht69ub8il4fefuc9mou7nahe5tm.apps.googleusercontent.com';
+
 export function registerUser(payload) {
   return request('/auth/register', {
     method: 'POST',
@@ -73,20 +66,29 @@ export function registerUser(payload) {
 }
 
 export async function loginUser(payload) {
- const data = await request('/auth/login', {
+  const data = await request('/auth/login', {
     method: 'POST',
     headers: getHeaders(),
     body: JSON.stringify(payload),
   });
 
-  // Remove dados antigos do usuário anterior
   localStorage.removeItem('financas-app-data-v2');
   localStorage.removeItem('financas-auth');
+  window.dispatchEvent(new Event('auth-changed'));
 
-  // Salva o token JWT da conta atual
-  saveToken(data.access_token);
- 
- window.dispatchEvent(new Event('auth-changed'));
+  return data;
+}
+
+export async function loginWithGoogleApi(credential) {
+  const data = await request('/auth/google', {
+    method: 'POST',
+    headers: getHeaders(),
+    body: JSON.stringify({ credential }),
+  });
+
+  localStorage.removeItem('financas-app-data-v2');
+  localStorage.removeItem('financas-auth');
+  window.dispatchEvent(new Event('auth-changed'));
 
   return data;
 }
@@ -94,11 +96,12 @@ export async function loginUser(payload) {
 export function getCurrentUser() {
   return request('/usuarios/me', {
     method: 'GET',
-    headers: getHeaders(true),
+    headers: getHeaders(),
   });
 }
 
 export function forgotPassword(payload) {
+
   return request('/auth/forgot-password', {
     method: 'POST',
     headers: getHeaders(),
@@ -198,6 +201,15 @@ export function deleteTransactionApi(id) {
   });
 }
 
+// Alterna status da transação (pago vs pendente)
+export function toggleTransactionStatusApi(id) {
+  return request(`/transacoes/${id}/toggle-status`, {
+    method: 'PATCH',
+    headers: getHeaders(true),
+  });
+}
+
+
 // ==========================
 // USUÁRIO
 // ==========================
@@ -209,6 +221,18 @@ export function updateCurrentUser(payload) {
     body: JSON.stringify(payload),
   });
 }
+
+export function atualizarSenhaApi(payload) {
+  return request('/usuarios/senha', {
+    method: 'PUT',
+    headers: getHeaders(true),
+    body: JSON.stringify({
+      senha_atual: payload.senhaAtual || null,
+      nova_senha: payload.novaSenha,
+    }),
+  });
+}
+
 // ==========================
 // DASHBOARD
 // ==========================

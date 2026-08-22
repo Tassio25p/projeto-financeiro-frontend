@@ -1,7 +1,9 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { useState } from 'react';
+import { GoogleLogin } from '@react-oauth/google';
+import { toast } from 'sonner';
 import { useFinance } from '../context/FinanceContext';
-import { loginUser, registerUser } from '../services/api';
+import { loginUser, registerUser, loginWithGoogleApi, getCurrentUser } from '../services/api';
 
 export default function Registro() {
   const navigate = useNavigate();
@@ -61,8 +63,37 @@ export default function Registro() {
     }
   }
 
-  function handleGoogleRegister() {
-    alert('Cadastro com Google será conectado futuramente.');
+  async function handleGoogleSuccess(credentialResponse) {
+    setError('');
+    setLoading(true);
+
+    try {
+      if (!credentialResponse.credential) {
+        throw new Error('Credencial do Google não recebida.');
+      }
+
+      await loginWithGoogleApi(credentialResponse.credential);
+      toast.success('Cadastro/Login com Google realizado com sucesso!');
+
+      const userData = await getCurrentUser();
+
+      if (!userData.configuracao_inicial_concluida) {
+        navigate('/configuracao-inicial');
+        return;
+      }
+
+      navigate('/');
+    } catch (err) {
+      setError(err.message || 'Erro ao cadastrar com o Google.');
+      toast.error(err.message || 'Erro ao cadastrar com o Google.');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function handleGoogleError() {
+    setError('Falha ao conectar com a conta do Google.');
+    toast.error('Falha ao conectar com a conta do Google.');
   }
 
   return (
@@ -77,13 +108,18 @@ export default function Registro() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={handleGoogleRegister}
-          className="w-full border border-gray-200 py-3 rounded-xl font-bold text-gray-700 hover:bg-gray-50 transition mb-5"
-        >
-          Cadastrar com Google
-        </button>
+        <div className="flex justify-center mb-5 w-full">
+          <GoogleLogin
+            onSuccess={handleGoogleSuccess}
+            onError={handleGoogleError}
+            theme="filled_black"
+            shape="pill"
+            locale="pt-BR"
+            text="signup_with"
+            width="100%"
+          />
+        </div>
+
 
         <div className="flex items-center gap-3 mb-5">
           <div className="h-px bg-gray-200 flex-1" />

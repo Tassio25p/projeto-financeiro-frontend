@@ -1,6 +1,8 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { useState } from 'react';
-import { loginUser , getCurrentUser } from '../services/api';
+import { GoogleLogin } from '@react-oauth/google';
+import { toast } from 'sonner';
+import { loginUser, loginWithGoogleApi, getCurrentUser } from '../services/api';
 
 export default function Login() {
   const navigate = useNavigate();
@@ -26,9 +28,9 @@ export default function Login() {
       const userData = await getCurrentUser();
 
       if (!userData.configuracao_inicial_concluida) {
-      navigate('/configuracao-inicial');
-      return;
-    }
+        navigate('/configuracao-inicial');
+        return;
+      }
 
       navigate('/');
     } catch (err) {
@@ -38,8 +40,37 @@ export default function Login() {
     }
   }
 
-  function handleGoogleLogin() {
-    alert('Login com Google será conectado futuramente.');
+  async function handleGoogleSuccess(credentialResponse) {
+    setError('');
+    setLoading(true);
+
+    try {
+      if (!credentialResponse.credential) {
+        throw new Error('Credencial do Google não recebida.');
+      }
+
+      await loginWithGoogleApi(credentialResponse.credential);
+      toast.success('Login com Google realizado com sucesso!');
+
+      const userData = await getCurrentUser();
+
+      if (!userData.configuracao_inicial_concluida) {
+        navigate('/configuracao-inicial');
+        return;
+      }
+
+      navigate('/');
+    } catch (err) {
+      setError(err.message || 'Erro ao autenticar com o Google.');
+      toast.error(err.message || 'Erro ao autenticar com o Google.');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function handleGoogleError() {
+    setError('Falha ao conectar com a conta do Google.');
+    toast.error('Falha ao conectar com a conta do Google.');
   }
 
   return (
@@ -54,13 +85,18 @@ export default function Login() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={handleGoogleLogin}
-          className="w-full border border-gray-200 py-3 rounded-xl font-bold text-gray-700 hover:bg-gray-50 transition mb-5"
-        >
-          Entrar com Google
-        </button>
+        <div className="flex justify-center mb-5 w-full">
+          <GoogleLogin
+            onSuccess={handleGoogleSuccess}
+            onError={handleGoogleError}
+            theme="filled_black"
+            shape="pill"
+            locale="pt-BR"
+            text="signin_with"
+            width="100%"
+          />
+        </div>
+
 
         <div className="flex items-center gap-3 mb-5">
           <div className="h-px bg-gray-200 flex-1" />

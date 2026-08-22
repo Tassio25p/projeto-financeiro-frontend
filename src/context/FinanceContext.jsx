@@ -1,21 +1,21 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { currentMonthKey } from '../utils/formatters';
-import { getCurrentUser, getToken } from '../services/api';
+import { getCurrentUser } from '../services/api';
 
 const STORAGE_KEY = 'financas-app-data-v2';
 
 const initialData = {
-user: {
-  name: '',
-  email: '',
-  phone: '',
-  photoUrl: '',
-  monthlyIncome: 0,
-  initialBalance: 0,
-  setupCompleted: false,
-},
+  user: {
+    name: '',
+    email: '',
+    phone: '',
+    photoUrl: '',
+    monthlyIncome: 0,
+    initialBalance: 0,
+    setupCompleted: false,
+  },
   categories: [],
-  transactions: [  ],
+  transactions: [],
   goals: [],
   budgets: [],
 };
@@ -24,29 +24,13 @@ const FinanceContext = createContext(null);
 
 function loadData() {
   try {
-    const token = getToken();
-
-    // Se tem token, não usamos usuário salvo antigo.
-    // O usuário real será carregado pelo /usuarios/me.
-    if (token) {
-      return {
-        ...initialData,
-        user: {
-          name: '',
-          email: '',
-          phone: '',
-          photoUrl: '',
-          monthlyIncome: 0,
-        },
-      };
-    }
-
     const saved = localStorage.getItem(STORAGE_KEY);
     return saved ? { ...initialData, ...JSON.parse(saved) } : initialData;
   } catch {
     return initialData;
   }
 }
+
 function persist(data) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
 }
@@ -54,49 +38,44 @@ function persist(data) {
 export function FinanceProvider({ children }) {
   const [data, setData] = useState(loadData);
 
-useEffect(() => {
-  async function loadCurrentUserFromApi() {
-    const token = getToken();
+  useEffect(() => {
+    async function loadCurrentUserFromApi() {
+      try {
+        const userData = await getCurrentUser();
 
-    if (!token) {
-      setData(initialData);
-      return;
+        setData((current) => {
+          const next = {
+            ...current,
+            user: {
+              ...current.user,
+              name: userData.nome || '',
+              email: userData.email || '',
+              phone: userData.telefone || '',
+              photoUrl: userData.foto_url || '',
+              monthlyIncome: Number(userData.renda_mensal || 0),
+              initialBalance: Number(userData.saldo_inicial || 0),
+              setupCompleted: Boolean(userData.configuracao_inicial_concluida),
+            },
+          };
+
+          persist(next);
+          return next;
+        });
+      } catch (error) {
+        // Usuário não autenticado
+        setData(initialData);
+      }
     }
 
-    try {
-      const userData = await getCurrentUser();
+    loadCurrentUserFromApi();
 
-      setData((current) => {
-        const next = {
-          ...current,
-          user: {
-            ...current.user,
-            name: userData.nome || '',
-            email: userData.email || '',
-            phone: userData.telefone || '',
-            photoUrl: userData.foto_url || '',
-            monthlyIncome: Number(userData.renda_mensal || 0),
-            initialBalance: Number(userData.saldo_inicial || 0),
-            setupCompleted: Boolean(userData.configuracao_inicial_concluida),
-          },
-        };
+    window.addEventListener('auth-changed', loadCurrentUserFromApi);
 
-        persist(next);
-        return next;
-      });
-    } catch (error) {
-      console.error('Erro ao buscar usuário logado:', error.message);
-    }
-  }
+    return () => {
+      window.removeEventListener('auth-changed', loadCurrentUserFromApi);
+    };
+  }, []);
 
-  loadCurrentUserFromApi();
-
-  window.addEventListener('auth-changed', loadCurrentUserFromApi);
-
-  return () => {
-    window.removeEventListener('auth-changed', loadCurrentUserFromApi);
-  };
-}, []);
 
 
 
