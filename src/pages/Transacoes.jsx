@@ -571,21 +571,21 @@ export default function Transacoes() {
       >
         <form className="space-y-4" onSubmit={handleSubmit}>
           <div>
-            <label className="block text-sm font-bold text-gray-700 dark:text-slate-300 mb-1">
+            <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">
               Descrição
             </label>
             <input
               required
               value={form.description}
               onChange={(e) => setForm({ ...form, description: e.target.value })}
-              className="w-full px-4 py-2.5 border border-gray-200 dark:border-slate-700 rounded-xl outline-none bg-gray-50 dark:bg-slate-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-teal-500/20"
+              className="w-full px-4 py-2.5 border border-gray-200 dark:border-slate-700 rounded-xl outline-none bg-gray-50 dark:bg-slate-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-teal-500/20 text-sm font-medium"
               placeholder="Ex: Supermercado, Aluguel, Salário..."
             />
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
-              <label className="block text-sm font-bold text-gray-700 dark:text-slate-300 mb-1">
+              <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">
                 Valor Total (R$)
               </label>
               <input
@@ -595,19 +595,19 @@ export default function Transacoes() {
                 step="0.01"
                 value={form.value}
                 onChange={(e) => setForm({ ...form, value: e.target.value })}
-                className="w-full px-4 py-2.5 border border-gray-200 dark:border-slate-700 rounded-xl outline-none bg-gray-50 dark:bg-slate-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-teal-500/20"
+                className="w-full px-4 py-2.5 border border-gray-200 dark:border-slate-700 rounded-xl outline-none bg-gray-50 dark:bg-slate-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-teal-500/20 text-sm font-medium"
                 placeholder="0,00"
               />
             </div>
 
             <div>
-              <label className="block text-sm font-bold text-gray-700 dark:text-slate-300 mb-1">
+              <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">
                 Tipo
               </label>
               <select
                 value={form.type}
                 onChange={(e) => handleTypeChange(e.target.value)}
-                className="w-full px-4 py-2.5 border border-gray-200 dark:border-slate-700 rounded-xl outline-none bg-gray-50 dark:bg-slate-800 text-gray-900 dark:text-white"
+                className="w-full px-4 py-2.5 border border-gray-200 dark:border-slate-700 rounded-xl outline-none bg-gray-50 dark:bg-slate-800 text-gray-900 dark:text-white text-sm font-medium"
               >
                 <option value="despesa">Despesa</option>
                 <option value="receita">Receita</option>
@@ -615,23 +615,23 @@ export default function Transacoes() {
             </div>
 
             <div>
-              <label className="block text-sm font-bold text-gray-700 dark:text-slate-300 mb-1">
+              <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">
                 Status
               </label>
               <select
                 value={form.status}
                 onChange={(e) => setForm({ ...form, status: e.target.value })}
-                className="w-full px-4 py-2.5 border border-gray-200 dark:border-slate-700 rounded-xl outline-none bg-gray-50 dark:bg-slate-800 text-gray-900 dark:text-white font-bold"
+                className="w-full px-4 py-2.5 border border-gray-200 dark:border-slate-700 rounded-xl outline-none bg-gray-50 dark:bg-slate-800 text-gray-900 dark:text-white text-sm font-bold"
               >
-                <option value="pago">Pago / Concluído</option>
+                <option value="pago">Pago / Confirmado</option>
                 <option value="pendente">Pendente / A Vencer</option>
               </select>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-sm font-bold text-gray-700 dark:text-slate-300 mb-1">
+              <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">
                 Data da Transação
               </label>
               <input
@@ -639,27 +639,27 @@ export default function Transacoes() {
                 type="date"
                 value={form.date}
                 onChange={(e) => setForm({ ...form, date: e.target.value })}
-                className="w-full px-4 py-2.5 border border-gray-200 dark:border-slate-700 rounded-xl outline-none bg-gray-50 dark:bg-slate-800 text-gray-900 dark:text-white"
+                className="w-full px-4 py-2.5 border border-gray-200 dark:border-slate-700 rounded-xl outline-none bg-gray-50 dark:bg-slate-800 text-gray-900 dark:text-white text-sm font-medium"
               />
             </div>
 
             <div>
-              <label className="block text-sm font-bold text-gray-700 dark:text-slate-300 mb-1">
+              <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">
                 Data de Vencimento
               </label>
               <input
                 type="date"
                 value={form.dueDate}
                 onChange={(e) => setForm({ ...form, dueDate: e.target.value })}
-                className="w-full px-4 py-2.5 border border-gray-200 dark:border-slate-700 rounded-xl outline-none bg-gray-50 dark:bg-slate-800 text-gray-900 dark:text-white"
+                className="w-full px-4 py-2.5 border border-gray-200 dark:border-slate-700 rounded-xl outline-none bg-gray-50 dark:bg-slate-800 text-gray-900 dark:text-white text-sm font-medium"
               />
             </div>
           </div>
 
           {/* Opções de Conta Fixa, Parcelamento e Recorrência */}
-          <div className="p-4 bg-gray-50 dark:bg-slate-800/60 rounded-xl border border-gray-100 dark:border-slate-700/60 space-y-3">
+          <div className="p-3.5 sm:p-4 bg-gray-50 dark:bg-slate-800/60 rounded-xl border border-gray-100 dark:border-slate-700/60 space-y-3">
             <div className="flex items-center justify-between">
-              <label className="flex items-center gap-2 text-sm font-semibold text-gray-700 dark:text-slate-300 cursor-pointer">
+              <label className="flex items-center gap-2 text-sm font-medium text-gray-700 dark:text-slate-300 cursor-pointer w-full">
                 <input
                   type="checkbox"
                   checked={form.isFixed}
@@ -673,7 +673,7 @@ export default function Transacoes() {
             {!editingId && form.type === 'despesa' && (
               <>
                 <div className="flex items-center justify-between">
-                  <label className="flex items-center gap-2 text-sm font-semibold text-gray-700 dark:text-slate-300 cursor-pointer">
+                  <label className="flex items-center gap-2 text-sm font-medium text-gray-700 dark:text-slate-300 cursor-pointer w-full">
                     <input
                       type="checkbox"
                       checked={form.isRecurrent}
@@ -690,8 +690,8 @@ export default function Transacoes() {
                   </label>
                 </div>
 
-                <div className="flex items-center justify-between">
-                  <label className="flex items-center gap-2 text-sm font-semibold text-gray-700 dark:text-slate-300 cursor-pointer">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="flex items-center gap-2 text-sm font-medium text-gray-700 dark:text-slate-300 cursor-pointer">
                     <input
                       type="checkbox"
                       checked={form.isInstallment}
@@ -731,16 +731,16 @@ export default function Transacoes() {
             )}
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-sm font-bold text-gray-700 dark:text-slate-300 mb-1">
+              <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">
                 Categoria
               </label>
               <select
                 required
                 value={form.categoryId}
                 onChange={(e) => setForm({ ...form, categoryId: e.target.value })}
-                className="w-full px-4 py-2.5 border border-gray-200 dark:border-slate-700 rounded-xl outline-none bg-gray-50 dark:bg-slate-800 text-gray-900 dark:text-white"
+                className="w-full px-4 py-2.5 border border-gray-200 dark:border-slate-700 rounded-xl outline-none bg-gray-50 dark:bg-slate-800 text-gray-900 dark:text-white text-sm font-medium"
               >
                 <option value="">Selecione uma categoria</option>
                 {categoryOptions.map((category) => (
@@ -752,38 +752,39 @@ export default function Transacoes() {
             </div>
 
             <div>
-              <label className="block text-sm font-bold text-gray-700 dark:text-slate-300 mb-1">
-                Método de Pagamento
+              <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">
+                {form.type === 'receita' ? 'Método de Recebimento' : 'Método de Pagamento'}
               </label>
               <select
                 value={form.method}
                 onChange={(e) => setForm({ ...form, method: e.target.value })}
-                className="w-full px-4 py-2.5 border border-gray-200 dark:border-slate-700 rounded-xl outline-none bg-gray-50 dark:bg-slate-800 text-gray-900 dark:text-white"
+                className="w-full px-4 py-2.5 border border-gray-200 dark:border-slate-700 rounded-xl outline-none bg-gray-50 dark:bg-slate-800 text-gray-900 dark:text-white text-sm font-medium"
               >
                 <option>Pix</option>
                 <option>Cartão de Crédito</option>
                 <option>Cartão de Débito</option>
                 <option>Boleto</option>
                 <option>Dinheiro</option>
+                <option>Transferência Bancária</option>
               </select>
             </div>
           </div>
 
           <div>
-            <label className="block text-sm font-bold text-gray-700 dark:text-slate-300 mb-1">
+            <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">
               Observação
             </label>
             <input
               value={form.observation}
               onChange={(e) => setForm({ ...form, observation: e.target.value })}
-              className="w-full px-4 py-2.5 border border-gray-200 dark:border-slate-700 rounded-xl outline-none bg-gray-50 dark:bg-slate-800 text-gray-900 dark:text-white"
+              className="w-full px-4 py-2.5 border border-gray-200 dark:border-slate-700 rounded-xl outline-none bg-gray-50 dark:bg-slate-800 text-gray-900 dark:text-white text-sm font-medium"
               placeholder="Opcional (ex: Nota fiscal, recibo...)"
             />
           </div>
 
           <button
             disabled={saving || categoryOptions.length === 0}
-            className="w-full bg-gradient-to-r from-teal-600 to-teal-500 text-white py-3 rounded-xl font-black shadow-md hover:from-teal-700 hover:to-teal-600 transition disabled:opacity-60 disabled:cursor-not-allowed"
+            className="w-full bg-gradient-to-r from-teal-600 to-teal-500 text-white py-3 rounded-xl font-black shadow-md hover:from-teal-700 hover:to-teal-600 transition disabled:opacity-60 disabled:cursor-not-allowed text-sm sm:text-base mt-2"
           >
             {saving ? 'Salvando...' : 'Salvar Transação'}
           </button>
