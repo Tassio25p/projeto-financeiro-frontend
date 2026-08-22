@@ -14,6 +14,7 @@ export async function removeToken() {
   } catch {
     // Ignora falhas de rede durante logout
   }
+  localStorage.removeItem('token');
   localStorage.removeItem('financas-app-data-v2');
   localStorage.removeItem('financas-auth');
   sessionStorage.clear();
@@ -29,15 +30,27 @@ export function logoutApi() {
 
 // Monta os headers padrão das requisições
 function getHeaders() {
+  const token = localStorage.getItem('token');
   return {
     'Content-Type': 'application/json',
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
   };
 }
 
-// Função genérica para fazer requisições enviando cookies HttpOnly (credentials: 'include')
-async function request(endpoint, options = {}) {
-  const response = await fetch(`${API_URL}${endpoint}`, {
+// Função genérica para fazer requisições enviando o cabeçalho Authorization Bearer
+export async function request(endpoint, options = {}) {
+  const token = localStorage.getItem('token');
+  const url = `${API_URL}${endpoint}`;
+
+  const headers = {
+    'Content-Type': 'application/json',
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...options.headers,
+  };
+
+  const response = await fetch(url, {
     ...options,
+    headers,
     credentials: 'include',
   });
 
@@ -79,6 +92,10 @@ export async function loginUser(payload) {
     body: JSON.stringify(payload),
   });
 
+  if (data?.access_token) {
+    localStorage.setItem('token', data.access_token);
+  }
+
   localStorage.removeItem('financas-app-data-v2');
   localStorage.removeItem('financas-auth');
   window.dispatchEvent(new Event('auth-changed'));
@@ -92,6 +109,10 @@ export async function loginWithGoogleApi(credential) {
     headers: getHeaders(),
     body: JSON.stringify({ credential }),
   });
+
+  if (data?.access_token) {
+    localStorage.setItem('token', data.access_token);
+  }
 
   localStorage.removeItem('financas-app-data-v2');
   localStorage.removeItem('financas-auth');
