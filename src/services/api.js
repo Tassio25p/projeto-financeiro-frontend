@@ -1,5 +1,10 @@
 // URL base da API.
-const API_URL = import.meta.env.VITE_API_URL || 'https://back-end-projeto-financeir.onrender.com';
+// No desenvolvimento local acessa diretamente o backend local (http://127.0.0.1:8000).
+// Em produção na Vercel utiliza o proxy reverso (/api) para tornar cookies First-Party.
+const API_URL = import.meta.env.DEV
+  ? 'http://127.0.0.1:8000'
+  : (import.meta.env.VITE_API_URL || '/api');
+
 
 
 // Remove dados da sessão e realiza logout via API
