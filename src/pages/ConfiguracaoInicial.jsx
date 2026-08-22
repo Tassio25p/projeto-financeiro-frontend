@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { updateCurrentUser } from '../services/api';
+import { salvarConfiguracaoInicialApi } from '../services/api';
 import { useFinance } from '../context/FinanceContext';
 
 export default function ConfiguracaoInicial() {
@@ -21,10 +21,9 @@ export default function ConfiguracaoInicial() {
     setLoading(true);
 
     try {
-      const updatedUser = await updateCurrentUser({
+      const updatedUser = await salvarConfiguracaoInicialApi({
         renda_mensal: Number(form.monthlyIncome || 0),
         saldo_inicial: Number(form.initialBalance || 0),
-        configuracao_inicial_concluida: true,
       });
 
       updateUser({

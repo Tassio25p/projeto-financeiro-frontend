@@ -228,6 +228,14 @@ export function updateCurrentUser(payload) {
   });
 }
 
+export async function salvarConfiguracaoInicialApi(dados) {
+  return await request('/usuarios/configuracao-inicial', {
+    method: 'PUT',
+    headers: getHeaders(),
+    body: JSON.stringify(dados),
+  });
+}
+
 export function atualizarSenhaApi(payload) {
   return request('/usuarios/senha', {
     method: 'PUT',
