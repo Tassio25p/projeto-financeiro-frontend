@@ -16,6 +16,7 @@ export async function removeToken() {
   }
   localStorage.removeItem('financas-app-data-v2');
   localStorage.removeItem('financas-auth');
+  sessionStorage.clear();
   window.dispatchEvent(new Event('auth-changed'));
 }
 
