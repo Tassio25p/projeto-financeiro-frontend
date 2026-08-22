@@ -1,8 +1,7 @@
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { useState } from 'react';
-import { useGoogleLogin } from '@react-oauth/google';
 import { toast } from 'sonner';
-import { loginUser, loginWithGoogleApi, getCurrentUser } from '../services/api';
+import { loginUser, loginWithGoogleApi, getCurrentUser, GOOGLE_CLIENT_ID } from '../services/api';
 
 export default function Login() {
   const navigate = useNavigate();
@@ -14,6 +13,45 @@ export default function Login() {
 
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+
+  // Captura o token retornado na URL após o redirecionamento do Google OAuth
+  useEffect(() => {
+    async function handleOAuthRedirect() {
+      const hash = window.location.hash;
+      if (hash && hash.includes('access_token')) {
+        const params = new URLSearchParams(hash.substring(1));
+        const accessToken = params.get('access_token');
+
+        if (accessToken) {
+          // Limpa o hash da URL por segurança visual
+          window.history.replaceState(null, '', window.location.pathname);
+          setLoading(true);
+          setError('');
+
+          try {
+            await loginWithGoogleApi(accessToken);
+            toast.success('Login com Google realizado com sucesso!');
+
+            const userData = await getCurrentUser();
+
+            if (!userData.configuracao_inicial_concluida) {
+              navigate('/configuracao-inicial');
+              return;
+            }
+
+            navigate('/');
+          } catch (err) {
+            setError(err.message || 'Erro ao autenticar com o Google.');
+            toast.error(err.message || 'Erro ao autenticar com o Google.');
+          } finally {
+            setLoading(false);
+          }
+        }
+      }
+    }
+
+    handleOAuthRedirect();
+  }, [navigate]);
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -40,41 +78,11 @@ export default function Login() {
     }
   }
 
-  const handleGoogleLogin = useGoogleLogin({
-    onSuccess: async (tokenResponse) => {
-      setError('');
-      setLoading(true);
-
-      try {
-        const token = tokenResponse.access_token || tokenResponse.credential;
-
-        if (!token) {
-          throw new Error('Credencial do Google não recebida.');
-        }
-
-        await loginWithGoogleApi(token);
-        toast.success('Login com Google realizado com sucesso!');
-
-        const userData = await getCurrentUser();
-
-        if (!userData.configuracao_inicial_concluida) {
-          navigate('/configuracao-inicial');
-          return;
-        }
-
-        navigate('/');
-      } catch (err) {
-        setError(err.message || 'Erro ao autenticar com o Google.');
-        toast.error(err.message || 'Erro ao autenticar com o Google.');
-      } finally {
-        setLoading(false);
-      }
-    },
-    onError: () => {
-      setError('Falha ao conectar com a conta do Google.');
-      toast.error('Falha ao conectar com a conta do Google.');
-    },
-  });
+  function handleGoogleRedirect() {
+    const redirectUri = encodeURIComponent(`${window.location.origin}/login`);
+    const googleAuthUrl = `https://accounts.google.com/o/oauth2/v2/auth?client_id=${GOOGLE_CLIENT_ID}&redirect_uri=${redirectUri}&response_type=token&scope=openid%20email%20profile&prompt=select_account`;
+    window.location.href = googleAuthUrl;
+  }
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-teal-50 via-white to-orange-50 flex items-center justify-center p-5">
@@ -90,7 +98,7 @@ export default function Login() {
 
         <button
           type="button"
-          onClick={() => handleGoogleLogin()}
+          onClick={handleGoogleRedirect}
           disabled={loading}
           className="w-full flex items-center justify-center gap-3 bg-white border border-gray-200 py-3 px-4 rounded-xl font-bold text-gray-700 hover:bg-gray-50 shadow-sm transition group mb-5 disabled:opacity-60"
         >
@@ -114,8 +122,6 @@ export default function Login() {
           </svg>
           <span>Fazer Login com o Google</span>
         </button>
-
-
 
         <div className="flex items-center gap-3 mb-5">
           <div className="h-px bg-gray-200 flex-1" />
@@ -162,9 +168,7 @@ export default function Login() {
               required
               type="password"
               value={form.password}
-              onChange={(e) =>
-                setForm({ ...form, password: e.target.value })
-              }
+              onChange={(e) => setForm({ ...form, password: e.target.value })}
               className="w-full px-4 py-3 border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-teal-100"
               placeholder="••••••••"
             />
@@ -190,4 +194,4 @@ export default function Login() {
       </div>
     </div>
   );
-}
+}

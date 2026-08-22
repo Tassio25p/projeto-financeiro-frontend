@@ -1,9 +1,8 @@
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { useState } from 'react';
-import { useGoogleLogin } from '@react-oauth/google';
 import { toast } from 'sonner';
 import { useFinance } from '../context/FinanceContext';
-import { loginUser, registerUser, loginWithGoogleApi, getCurrentUser } from '../services/api';
+import { loginUser, registerUser, loginWithGoogleApi, getCurrentUser, GOOGLE_CLIENT_ID } from '../services/api';
 
 export default function Registro() {
   const navigate = useNavigate();
@@ -20,6 +19,44 @@ export default function Registro() {
 
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+
+  // Captura o token retornado na URL após o redirecionamento do Google OAuth
+  useEffect(() => {
+    async function handleOAuthRedirect() {
+      const hash = window.location.hash;
+      if (hash && hash.includes('access_token')) {
+        const params = new URLSearchParams(hash.substring(1));
+        const accessToken = params.get('access_token');
+
+        if (accessToken) {
+          window.history.replaceState(null, '', window.location.pathname);
+          setLoading(true);
+          setError('');
+
+          try {
+            await loginWithGoogleApi(accessToken);
+            toast.success('Cadastro com Google realizado com sucesso!');
+
+            const userData = await getCurrentUser();
+
+            if (!userData.configuracao_inicial_concluida) {
+              navigate('/configuracao-inicial');
+              return;
+            }
+
+            navigate('/');
+          } catch (err) {
+            setError(err.message || 'Erro ao cadastrar com o Google.');
+            toast.error(err.message || 'Erro ao cadastrar com o Google.');
+          } finally {
+            setLoading(false);
+          }
+        }
+      }
+    }
+
+    handleOAuthRedirect();
+  }, [navigate]);
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -61,41 +98,12 @@ export default function Registro() {
     }
   }
 
-  const handleGoogleRegister = useGoogleLogin({
-    onSuccess: async (tokenResponse) => {
-      setError('');
-      setLoading(true);
+  function handleGoogleRedirect() {
+    const redirectUri = encodeURIComponent(`${window.location.origin}/registro`);
+    const googleAuthUrl = `https://accounts.google.com/o/oauth2/v2/auth?client_id=${GOOGLE_CLIENT_ID}&redirect_uri=${redirectUri}&response_type=token&scope=openid%20email%20profile&prompt=select_account`;
+    window.location.href = googleAuthUrl;
+  }
 
-      try {
-        const token = tokenResponse.access_token || tokenResponse.credential;
-
-        if (!token) {
-          throw new Error('Credencial do Google não recebida.');
-        }
-
-        await loginWithGoogleApi(token);
-        toast.success('Cadastro com Google realizado com sucesso!');
-
-        const userData = await getCurrentUser();
-
-        if (!userData.configuracao_inicial_concluida) {
-          navigate('/configuracao-inicial');
-          return;
-        }
-
-        navigate('/');
-      } catch (err) {
-        setError(err.message || 'Erro ao cadastrar com o Google.');
-        toast.error(err.message || 'Erro ao cadastrar com o Google.');
-      } finally {
-        setLoading(false);
-      }
-    },
-    onError: () => {
-      setError('Falha ao conectar com a conta do Google.');
-      toast.error('Falha ao conectar com a conta do Google.');
-    },
-  });
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-orange-50 via-white to-teal-50 flex items-center justify-center p-5">
@@ -111,10 +119,11 @@ export default function Registro() {
 
         <button
           type="button"
-          onClick={() => handleGoogleRegister()}
+          onClick={handleGoogleRedirect}
           disabled={loading}
           className="w-full flex items-center justify-center gap-3 bg-white border border-gray-200 py-3 px-4 rounded-xl font-bold text-gray-700 hover:bg-gray-50 shadow-sm transition group mb-5 disabled:opacity-60"
         >
+
           <svg className="w-5 h-5" viewBox="0 0 24 24">
             <path
               fill="#4285F4"
