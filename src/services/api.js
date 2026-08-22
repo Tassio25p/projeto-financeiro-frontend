@@ -1,5 +1,6 @@
 // URL base da API.
-const API_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000';
+const API_URL = import.meta.env.VITE_API_URL || 'https://back-end-projeto-financeir.onrender.com';
+
 
 // Remove dados da sessão e realiza logout via API
 export async function removeToken() {
