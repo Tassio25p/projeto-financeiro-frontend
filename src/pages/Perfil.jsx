@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
-import { Lock, ShieldCheck, KeyRound } from 'lucide-react';
+import { KeyRound } from 'lucide-react';
 import { useFinance } from '../context/FinanceContext';
 import { usePrivacy } from '../context/PrivacyContext';
-import { removeToken, updateCurrentUser, getCurrentUser, getDashboardSummary, atualizarSenhaApi } from '../services/api';
+import { removeToken, updateCurrentUser, getDashboardSummary, atualizarSenhaApi } from '../services/api';
 
 export default function Perfil() {
   const navigate = useNavigate();
@@ -20,7 +20,7 @@ export default function Perfil() {
     photoUrl: user?.photoUrl || '',
   });
 
-  const [hasPassword, setHasPassword] = useState(true);
+  const hasPassword = Boolean(user?.hasPassword);
   const [passwordForm, setPasswordForm] = useState({
     senhaAtual: '',
     novaSenha: '',
@@ -29,33 +29,26 @@ export default function Perfil() {
   const [savingPassword, setSavingPassword] = useState(false);
 
   const [currentBalance, setCurrentBalance] = useState(0);
-  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    setForm({
+      name: user?.name || '',
+      email: user?.email || '',
+      phone: user?.phone || '',
+      monthlyIncome: user?.monthlyIncome || '',
+      initialBalance: user?.initialBalance || '',
+      photoUrl: user?.photoUrl || '',
+    });
+  }, [user]);
 
   useEffect(() => {
     async function loadProfileData() {
       try {
-        setLoading(true);
-        const [userData, dashboardData] = await Promise.all([
-          getCurrentUser(),
-          getDashboardSummary(),
-        ]);
-
-        setForm({
-          name: userData.nome || '',
-          email: userData.email || '',
-          phone: userData.telefone || '',
-          monthlyIncome: userData.renda_mensal || '',
-          initialBalance: userData.saldo_inicial || '',
-          photoUrl: userData.foto_url || '',
-        });
-
-        setHasPassword(Boolean(userData.tem_senha));
+        const dashboardData = await getDashboardSummary();
         setCurrentBalance(Number(dashboardData.saldo || 0));
-      } catch (error) {
+      } catch {
         toast.error('Erro ao carregar dados do perfil.');
-      } finally {
-        setLoading(false);
       }
     }
 
@@ -117,24 +110,24 @@ export default function Perfil() {
     setSavingPassword(true);
 
     try {
-      const res = await atualizarSenhaApi({
+      const resposta = await atualizarSenhaApi({
         senhaAtual: passwordForm.senhaAtual,
         novaSenha: passwordForm.novaSenha,
       });
 
-      toast.success(res.mensagem || 'Senha atualizada com sucesso!');
-      setHasPassword(true);
+      toast.success(resposta.mensagem || 'Senha atualizada com sucesso!');
+      updateUser({ hasPassword: true });
       setPasswordForm({ senhaAtual: '', novaSenha: '', confirmarNovaSenha: '' });
-    } catch (error) {
-      toast.error(error.message || 'Erro ao definir/alterar senha.');
+    } catch (erro) {
+      toast.error(erro.message || 'Erro ao definir/alterar senha.');
     } finally {
       setSavingPassword(false);
     }
   }
 
-  function handleLogout() {
-    removeToken();
-    navigate('/login');
+  async function handleLogout() {
+    await removeToken();
+    navigate('/login', { replace: true });
   }
 
   return (

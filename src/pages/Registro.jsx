@@ -2,11 +2,11 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { useFinance } from '../context/FinanceContext';
-import { loginUser, registerUser, loginWithGoogleApi, getCurrentUser, GOOGLE_CLIENT_ID } from '../services/api';
+import { loginUser, registerUser, loginWithGoogleApi, GOOGLE_CLIENT_ID } from '../services/api';
 
 export default function Registro() {
   const navigate = useNavigate();
-  const { updateUser } = useFinance();
+  const { updateUser, refreshUser } = useFinance();
 
   const [form, setForm] = useState({
     name: '',
@@ -37,7 +37,10 @@ export default function Registro() {
             await loginWithGoogleApi(accessToken);
             toast.success('Cadastro com Google realizado com sucesso!');
 
-            const userData = await getCurrentUser();
+            const userData = await refreshUser();
+            if (!userData) {
+              throw new Error('Não foi possível carregar os dados da sessão.');
+            }
 
             if (!userData.configuracao_inicial_concluida) {
               navigate('/configuracao-inicial');
@@ -56,7 +59,7 @@ export default function Registro() {
     }
 
     handleOAuthRedirect();
-  }, [navigate]);
+  }, [navigate, refreshUser]);
 
   async function handleSubmit(event) {
     event.preventDefault();

@@ -20,7 +20,7 @@ import EmptyState from '../components/EmptyState';
 const COLORS = ['#0d9488', '#ea580c', '#3b82f6', '#a855f7', '#ef4444', '#14b8a6'];
 
 export default function ResumoConsumo() {
-  const { formatAmount, isPrivate } = usePrivacy();
+  const { formatAmount } = usePrivacy();
 
   const [transactions, setTransactions] = useState([]);
   const [month, setMonth] = useState(currentMonthKey());

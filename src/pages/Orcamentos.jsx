@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Plus, Wallet, Trash2, Edit3, AlertTriangle } from 'lucide-react';
+import { Plus, Wallet, Trash2, Edit3 } from 'lucide-react';
 import { toast } from 'sonner';
 
 import Modal from '../components/Modal';
