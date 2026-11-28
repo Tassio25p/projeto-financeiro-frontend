@@ -1,12 +1,14 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Download, Plus, Search, Trash2, Edit3, Repeat, CreditCard, CheckCircle2, Clock, Check } from 'lucide-react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Download, Plus, Search, Trash2, Edit3, Repeat, CreditCard, CheckCircle2, Clock, Check, Upload, X } from 'lucide-react';
 import { toast } from 'sonner';
 
 import Modal from '../components/Modal';
 import ConfirmModal from '../components/ConfirmModal';
+import ImportarExtratoModal from '../components/ImportarExtratoModal';
 import EmptyState from '../components/EmptyState';
 import { SkeletonTableRow } from '../components/Skeleton';
 import { currentMonthKey, formatDate, toInputDate } from '../utils/formatters';
+import { useFinance } from '../context/FinanceContext';
 import { usePrivacy } from '../context/PrivacyContext';
 import { exportToCSV } from '../utils/csvExport';
 import {
@@ -30,22 +32,59 @@ const emptyForm = {
   isFixed: false,
   observation: '',
   isRecurrent: false,
+  recurrenceMonths: 12,
   isInstallment: false,
   numInstallments: 2,
 };
 
+const OPCOES_ESCOPO_GRUPO = [
+  { valor: 'apenas_esta', rotulo: 'Apenas este lançamento' },
+  { valor: 'esta_e_proximas', rotulo: 'Este e os próximos' },
+  { valor: 'todas', rotulo: 'Todos do grupo' },
+];
+
+function formatarCabecalhoData(dataIso) {
+  if (!dataIso) return 'Sem data';
+
+  const hojeIso = toInputDate();
+  const dataOntem = new Date();
+  dataOntem.setDate(dataOntem.getDate() - 1);
+  const ontemIso = toInputDate(dataOntem);
+
+  const objetoData = new Date(`${dataIso}T00:00:00`);
+  const diaMesCurto = objetoData
+    .toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })
+    .replace(' de ', ' ')
+    .replace('.', '');
+
+  if (dataIso === hojeIso) return `Hoje — ${diaMesCurto}`;
+  if (dataIso === ontemIso) return `Ontem — ${diaMesCurto}`;
+
+  return objetoData
+    .toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' })
+    .replace(/ de /g, ' ')
+    .replace('.', '');
+}
+
+const pendingToggleIds = new Set();
+
 export default function Transacoes() {
+  const { transacoesVersion, refreshGamificacao } = useFinance();
   const { formatAmount } = usePrivacy();
 
   const [transactions, setTransactions] = useState([]);
   const [categories, setCategories] = useState([]);
 
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
+  const [editingGroupId, setEditingGroupId] = useState(null);
+  const [editScope, setEditScope] = useState('apenas_esta');
   const [form, setForm] = useState(emptyForm);
 
   // Modal de Exclusão
-  const [deletingId, setDeletingId] = useState(null);
+  const [deletingTransaction, setDeletingTransaction] = useState(null);
+  const [deleteScope, setDeleteScope] = useState('apenas_esta');
   const [isConfirmDeleteOpen, setIsConfirmDeleteOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
@@ -55,10 +94,13 @@ export default function Transacoes() {
   const [statusFilter, setStatusFilter] = useState('todos');
   const [monthFilter, setMonthFilter] = useState(currentMonthKey());
   const [startDateFilter, setStartDateFilter] = useState('');
-  const [endDateFilter] = useState('');
+  const [endDateFilter, setEndDateFilter] = useState('');
+  const [onlyFixedFilter, setOnlyFixedFilter] = useState(false);
+  const [onlyInstallmentsFilter, setOnlyInstallmentsFilter] = useState(false);
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [togglingIds, setTogglingIds] = useState({});
 
   async function loadData() {
     try {
@@ -100,6 +142,7 @@ export default function Transacoes() {
           isInstallment: Boolean(item.is_parcelado),
           numInstallments: item.num_parcelas,
           currentInstallment: item.parcela_atual,
+          groupId: item.grupo_parcela_id || null,
         };
       });
 
@@ -114,12 +157,25 @@ export default function Transacoes() {
 
   useEffect(() => {
     loadData();
-  }, []);
+  }, [transacoesVersion]);
 
-  async function handleToggleStatus(id) {
+  async function handleToggleStatus(id, currentStatus) {
+    if (pendingToggleIds.has(id)) return;
+
+    const transacaoAlvo = transactions.find((item) => item.id === id);
+    const statusAnterior = currentStatus || transacaoAlvo?.status || 'pendente';
+    const statusOtimista = statusAnterior === 'pago' ? 'pendente' : 'pago';
+
+    pendingToggleIds.add(id);
+    setTogglingIds((prev) => ({ ...prev, [id]: true }));
+
+    setTransactions((prev) =>
+      prev.map((t) => (t.id === id ? { ...t, status: statusOtimista } : t))
+    );
+
     try {
       const updated = await toggleTransactionStatusApi(id);
-      const novoStatus = updated.status;
+      const novoStatus = updated?.status || statusOtimista;
 
       setTransactions((prev) =>
         prev.map((t) => (t.id === id ? { ...t, status: novoStatus } : t))
@@ -130,8 +186,21 @@ export default function Transacoes() {
           ? 'Transação marcada como PAGA!'
           : 'Transação marcada como PENDENTE.'
       );
+      if (novoStatus === 'pago') {
+        void refreshGamificacao({ notificarSubida: true });
+      }
     } catch (err) {
-      toast.error(err.message || 'Erro ao alterar status da transação.');
+      setTransactions((prev) =>
+        prev.map((t) => (t.id === id ? { ...t, status: statusAnterior } : t))
+      );
+      toast.error(err.message || 'Erro ao alterar status da transação. Alteração desfeita.');
+    } finally {
+      pendingToggleIds.delete(id);
+      setTogglingIds((prev) => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
     }
   }
 
@@ -153,9 +222,74 @@ export default function Transacoes() {
         matchesDateRange = matchesDateRange && item.date <= endDateFilter;
       }
 
-      return matchesSearch && matchesType && matchesStatus && matchesMonth && matchesDateRange;
+      const matchesFixed = !onlyFixedFilter || item.isFixed || item.isRecurrent;
+      const matchesInstallments = !onlyInstallmentsFilter || item.isInstallment;
+
+      return (
+        matchesSearch &&
+        matchesType &&
+        matchesStatus &&
+        matchesMonth &&
+        matchesDateRange &&
+        matchesFixed &&
+        matchesInstallments
+      );
     });
-  }, [transactions, search, typeFilter, statusFilter, monthFilter, startDateFilter, endDateFilter]);
+  }, [
+    transactions,
+    search,
+    typeFilter,
+    statusFilter,
+    monthFilter,
+    startDateFilter,
+    endDateFilter,
+    onlyFixedFilter,
+    onlyInstallmentsFilter,
+  ]);
+
+  const transacoesAgrupadasPorDia = useMemo(() => {
+    const mapa = new Map();
+
+    filteredTransactions.forEach((item) => {
+      const chaveData = item.date || 'sem-data';
+      if (!mapa.has(chaveData)) {
+        mapa.set(chaveData, {
+          data: chaveData,
+          rotulo: formatarCabecalhoData(item.date),
+          itens: [],
+          subtotal: 0,
+        });
+      }
+
+      const grupo = mapa.get(chaveData);
+      grupo.itens.push(item);
+      grupo.subtotal += item.type === 'receita' ? Number(item.value) : -Number(item.value);
+    });
+
+    return Array.from(mapa.values());
+  }, [filteredTransactions]);
+
+  const temFiltroAtivo = Boolean(
+    search ||
+      typeFilter !== 'todos' ||
+      statusFilter !== 'todos' ||
+      monthFilter !== 'todos' ||
+      startDateFilter ||
+      endDateFilter ||
+      onlyFixedFilter ||
+      onlyInstallmentsFilter
+  );
+
+  function limparFiltros() {
+    setSearch('');
+    setTypeFilter('todos');
+    setStatusFilter('todos');
+    setMonthFilter('todos');
+    setStartDateFilter('');
+    setEndDateFilter('');
+    setOnlyFixedFilter(false);
+    setOnlyInstallmentsFilter(false);
+  }
 
   const totals = filteredTransactions.reduce(
     (acc, item) => {
@@ -179,6 +313,8 @@ export default function Transacoes() {
     const defaultType = 'despesa';
 
     setEditingId(null);
+    setEditingGroupId(null);
+    setEditScope('apenas_esta');
     setForm({
       ...emptyForm,
       type: defaultType,
@@ -191,6 +327,8 @@ export default function Transacoes() {
 
   function openEditModal(transaction) {
     setEditingId(transaction.id);
+    setEditingGroupId(transaction.groupId || null);
+    setEditScope('apenas_esta');
     setForm({
       description: transaction.description,
       value: transaction.value,
@@ -203,6 +341,7 @@ export default function Transacoes() {
       isFixed: Boolean(transaction.isFixed),
       observation: transaction.observation || '',
       isRecurrent: Boolean(transaction.isRecurrent),
+      recurrenceMonths: 12,
       isInstallment: Boolean(transaction.isInstallment),
       numInstallments: transaction.numInstallments || 2,
     });
@@ -234,13 +373,28 @@ export default function Transacoes() {
         num_parcelas: form.isInstallment ? Number(form.numInstallments) : null,
       };
 
+      if (!editingId && form.isRecurrent && !form.isInstallment) {
+        payload.meses_recorrencia = Number(form.recurrenceMonths || 12);
+      }
+
       if (editingId) {
-        await updateTransactionApi(editingId, payload);
+        await updateTransactionApi(
+          editingId,
+          payload,
+          editingGroupId ? editScope : 'apenas_esta'
+        );
         toast.success('Transação atualizada com sucesso!');
+        if (payload.status === 'pago') {
+          void refreshGamificacao({ notificarSubida: true });
+        }
       } else {
         await createTransaction(payload);
         if (form.isInstallment) {
           toast.success(`Compra parcelada em ${form.numInstallments}x criada com sucesso!`);
+        } else if (form.isRecurrent) {
+          toast.success(
+            `Recorrência criada para ${payload.meses_recorrencia} meses com sucesso!`
+          );
         } else {
           toast.success('Transação criada com sucesso!');
         }
@@ -249,6 +403,8 @@ export default function Transacoes() {
       await loadData();
       setIsModalOpen(false);
       setEditingId(null);
+      setEditingGroupId(null);
+      setEditScope('apenas_esta');
       setForm(emptyForm);
     } catch (err) {
       toast.error(err.message || 'Erro ao salvar transação.');
@@ -257,25 +413,33 @@ export default function Transacoes() {
     }
   }
 
-  function requestDelete(id) {
-    setDeletingId(id);
+  function requestDelete(transaction) {
+    setDeletingTransaction(transaction);
+    setDeleteScope('apenas_esta');
     setIsConfirmDeleteOpen(true);
   }
 
   async function confirmDelete() {
-    if (!deletingId) return;
+    if (!deletingTransaction) return;
     setIsDeleting(true);
 
     try {
-      await deleteTransactionApi(deletingId);
-      toast.success('Transação excluída com sucesso.');
+      const escopoEnvio = deletingTransaction.groupId ? deleteScope : 'apenas_esta';
+      const resposta = await deleteTransactionApi(deletingTransaction.id, escopoEnvio);
+      const totalExcluidas = resposta?.excluidas;
+      toast.success(
+        totalExcluidas && totalExcluidas > 1
+          ? `${totalExcluidas} transações do grupo excluídas com sucesso.`
+          : 'Transação excluída com sucesso.'
+      );
       await loadData();
     } catch (err) {
       toast.error(err.message || 'Erro ao excluir transação.');
     } finally {
       setIsDeleting(false);
       setIsConfirmDeleteOpen(false);
-      setDeletingId(null);
+      setDeletingTransaction(null);
+      setDeleteScope('apenas_esta');
     }
   }
 
@@ -311,10 +475,18 @@ export default function Transacoes() {
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            onClick={() => setIsImportModalOpen(true)}
+            className="inline-flex items-center gap-2 bg-teal-50 dark:bg-teal-950/40 text-teal-700 dark:text-teal-300 border border-teal-200 dark:border-teal-800/60 hover:bg-teal-100 dark:hover:bg-teal-900/50 px-4 py-3 rounded-xl font-bold text-sm btn-tactile"
+          >
+            <Upload className="w-4 h-4" />
+            Importar Extrato
+          </button>
+
           <button
             onClick={handleExportCSV}
-            className="inline-flex items-center gap-2 bg-gray-100 dark:bg-slate-800 text-gray-700 dark:text-slate-200 hover:bg-gray-200 dark:hover:bg-slate-700 px-4 py-3 rounded-xl font-bold transition text-sm"
+            className="inline-flex items-center gap-2 bg-gray-100 dark:bg-slate-800 text-gray-700 dark:text-slate-200 hover:bg-gray-200 dark:hover:bg-slate-700 px-4 py-3 rounded-xl font-bold text-sm btn-tactile"
           >
             <Download className="w-4 h-4" />
             Exportar CSV
@@ -322,7 +494,7 @@ export default function Transacoes() {
 
           <button
             onClick={openCreateModal}
-            className="inline-flex items-center gap-2 bg-gradient-to-r from-orange-600 to-orange-500 text-white px-5 py-3 rounded-xl font-bold shadow-md hover:from-orange-700 hover:to-orange-600 transition"
+            className="inline-flex items-center gap-2 bg-gradient-to-r from-orange-600 to-orange-500 text-white px-5 py-3 rounded-xl font-bold shadow-md hover:from-orange-700 hover:to-orange-600 btn-tactile"
           >
             <Plus className="w-5 h-5" />
             Nova Transação
@@ -332,29 +504,29 @@ export default function Transacoes() {
 
       {/* Cards de Totais Filtrados */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-sm">
+        <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-sm hover:shadow-md card-interactive animate-fade-up stagger-1">
           <p className="text-xs font-black uppercase tracking-widest text-gray-400 dark:text-slate-400">
             Receitas filtradas
           </p>
-          <h3 className="text-2xl font-black text-teal-600 dark:text-teal-400 mt-1">
+          <h3 className="text-2xl font-black text-teal-600 dark:text-teal-400 mt-1 tabular-nums">
             {formatAmount(totals.receitas)}
           </h3>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-sm">
+        <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-sm hover:shadow-md card-interactive animate-fade-up stagger-2">
           <p className="text-xs font-black uppercase tracking-widest text-gray-400 dark:text-slate-400">
             Despesas filtradas
           </p>
-          <h3 className="text-2xl font-black text-orange-600 dark:text-orange-400 mt-1">
+          <h3 className="text-2xl font-black text-orange-600 dark:text-orange-400 mt-1 tabular-nums">
             {formatAmount(totals.despesas)}
           </h3>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-sm">
+        <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-sm hover:shadow-md card-interactive animate-fade-up stagger-3">
           <p className="text-xs font-black uppercase tracking-widest text-gray-400 dark:text-slate-400">
             Saldo filtrado
           </p>
-          <h3 className="text-2xl font-black text-gray-900 dark:text-white mt-1">
+          <h3 className="text-2xl font-black text-gray-900 dark:text-white mt-1 tabular-nums">
             {formatAmount(totals.saldo)}
           </h3>
         </div>
@@ -363,59 +535,145 @@ export default function Transacoes() {
       {/* Tabela de Transações e Barra de Filtros */}
       <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-gray-100 dark:border-slate-800 overflow-hidden">
         {/* Barra de Filtros Avançada */}
-        <div className="p-4 bg-gray-50/70 dark:bg-slate-800/40 border-b border-gray-100 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
-          <div className="relative lg:col-span-2">
-            <Search className="w-4 h-4 text-gray-400 absolute left-3 top-3" />
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar descrição ou categoria..."
-              className="w-full pl-9 pr-4 py-2 text-sm rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-teal-500/20"
-            />
+        <div className="p-4 bg-gray-50/70 dark:bg-slate-800/40 border-b border-gray-100 dark:border-slate-800 space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3">
+            <div className="relative lg:col-span-2">
+              <Search className="w-4 h-4 text-gray-400 absolute left-3 top-3" />
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Buscar descrição ou categoria..."
+                className="w-full pl-9 pr-4 py-2 text-sm rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-teal-500/20"
+              />
+            </div>
+
+            <select
+              value={typeFilter}
+              onChange={(e) => setTypeFilter(e.target.value)}
+              className="w-full px-4 py-2 text-sm rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-gray-900 dark:text-white outline-none"
+            >
+              <option value="todos">Todos os tipos</option>
+              <option value="receita">Receitas</option>
+              <option value="despesa">Despesas</option>
+            </select>
+
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="w-full px-4 py-2 text-sm rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-gray-900 dark:text-white outline-none font-semibold text-teal-600 dark:text-teal-400"
+            >
+              <option value="todos">Todos os status</option>
+              <option value="pago">Somente Pagos</option>
+              <option value="pendente">Somente Pendentes</option>
+            </select>
+
+            <select
+              value={monthFilter}
+              onChange={(e) => setMonthFilter(e.target.value)}
+              className="w-full px-4 py-2 text-sm rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-gray-900 dark:text-white outline-none"
+            >
+              <option value="todos">Todos os meses</option>
+              <option value={currentMonthKey()}>Mês atual</option>
+              {months.map((month) => (
+                <option key={month} value={month}>
+                  {month}
+                </option>
+              ))}
+            </select>
+
+            {/* Período: De / Até */}
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs font-bold text-gray-400 dark:text-slate-400 shrink-0">De</span>
+              <input
+                type="date"
+                value={startDateFilter}
+                onChange={(e) => setStartDateFilter(e.target.value)}
+                title="Data Inicial"
+                aria-label="Data Inicial"
+                className="w-full px-3 py-2 text-sm rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-gray-900 dark:text-white outline-none"
+              />
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs font-bold text-gray-400 dark:text-slate-400 shrink-0">Até</span>
+              <input
+                type="date"
+                value={endDateFilter}
+                onChange={(e) => setEndDateFilter(e.target.value)}
+                title="Data Final"
+                aria-label="Data Final"
+                className="w-full px-3 py-2 text-sm rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-gray-900 dark:text-white outline-none"
+              />
+            </div>
           </div>
 
-          <select
-            value={typeFilter}
-            onChange={(e) => setTypeFilter(e.target.value)}
-            className="w-full px-4 py-2 text-sm rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-gray-900 dark:text-white outline-none"
-          >
-            <option value="todos">Todos os tipos</option>
-            <option value="receita">Receitas</option>
-            <option value="despesa">Despesas</option>
-          </select>
+          {/* Chips de Filtro Rápido */}
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() =>
+                setStatusFilter((atual) => (atual === 'pendente' ? 'todos' : 'pendente'))
+              }
+              className={`px-3 py-1.5 rounded-full text-xs font-bold border transition ${
+                statusFilter === 'pendente'
+                  ? 'bg-amber-500 text-white border-amber-500 shadow-sm'
+                  : 'bg-white dark:bg-slate-800 text-gray-600 dark:text-slate-300 border-gray-200 dark:border-slate-700 hover:border-amber-400'
+              }`}
+            >
+              Pendentes
+            </button>
 
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="w-full px-4 py-2 text-sm rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-gray-900 dark:text-white outline-none font-semibold text-teal-600 dark:text-teal-400"
-          >
-            <option value="todos">Todos os status</option>
-            <option value="pago">Somente Pagos</option>
-            <option value="pendente">Somente Pendentes</option>
-          </select>
+            <button
+              type="button"
+              onClick={() => setOnlyFixedFilter((prev) => !prev)}
+              className={`px-3 py-1.5 rounded-full text-xs font-bold border transition ${
+                onlyFixedFilter
+                  ? 'bg-teal-600 text-white border-teal-600 shadow-sm'
+                  : 'bg-white dark:bg-slate-800 text-gray-600 dark:text-slate-300 border-gray-200 dark:border-slate-700 hover:border-teal-400'
+              }`}
+            >
+              Fixas
+            </button>
 
-          <select
-            value={monthFilter}
-            onChange={(e) => setMonthFilter(e.target.value)}
-            className="w-full px-4 py-2 text-sm rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-gray-900 dark:text-white outline-none"
-          >
-            <option value="todos">Todos os meses</option>
-            <option value={currentMonthKey()}>Mês atual</option>
-            {months.map((month) => (
-              <option key={month} value={month}>
-                {month}
-              </option>
-            ))}
-          </select>
+            <button
+              type="button"
+              onClick={() => setOnlyInstallmentsFilter((prev) => !prev)}
+              className={`px-3 py-1.5 rounded-full text-xs font-bold border transition ${
+                onlyInstallmentsFilter
+                  ? 'bg-purple-600 text-white border-purple-600 shadow-sm'
+                  : 'bg-white dark:bg-slate-800 text-gray-600 dark:text-slate-300 border-gray-200 dark:border-slate-700 hover:border-purple-400'
+              }`}
+            >
+              Parceladas
+            </button>
 
-          {/* Filtro Data Inicial */}
-          <input
-            type="date"
-            value={startDateFilter}
-            onChange={(e) => setStartDateFilter(e.target.value)}
-            title="Data Inicial"
-            className="w-full px-4 py-2 text-sm rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-gray-900 dark:text-white outline-none"
-          />
+            <button
+              type="button"
+              onClick={() =>
+                setMonthFilter((atual) =>
+                  atual === currentMonthKey() ? 'todos' : currentMonthKey()
+                )
+              }
+              className={`px-3 py-1.5 rounded-full text-xs font-bold border transition ${
+                monthFilter === currentMonthKey()
+                  ? 'bg-slate-800 dark:bg-teal-500 text-white border-slate-800 dark:border-teal-500 shadow-sm'
+                  : 'bg-white dark:bg-slate-800 text-gray-600 dark:text-slate-300 border-gray-200 dark:border-slate-700 hover:border-slate-400'
+              }`}
+            >
+              Este mês
+            </button>
+
+            {temFiltroAtivo && (
+              <button
+                type="button"
+                onClick={limparFiltros}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition ml-auto"
+              >
+                <X className="w-3.5 h-3.5" />
+                Limpar filtros
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="overflow-x-auto">
@@ -439,102 +697,136 @@ export default function Transacoes() {
                   <SkeletonTableRow />
                 </>
               ) : (
-                filteredTransactions.map((item) => (
-                  <tr key={item.id} className="hover:bg-gray-50 dark:hover:bg-slate-800/40 transition">
-                    <td className="px-5 py-4">
-                      <button
-                        type="button"
-                        onClick={() => handleToggleStatus(item.id, item.status)}
-                        className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold transition shadow-sm cursor-pointer ${
-                          item.status === 'pago'
-                            ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/60 hover:bg-emerald-100'
-                            : 'bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 border border-amber-200 dark:border-amber-800/60 hover:bg-amber-100'
-                        }`}
-                        title="Clique para alternar o status (Pago vs Pendente)"
-                      >
-                        {item.status === 'pago' ? (
-                          <>
-                            <CheckCircle2 className="w-3.5 h-3.5" /> Pago
-                          </>
-                        ) : (
-                          <>
-                            <Clock className="w-3.5 h-3.5" /> Pendente
-                          </>
-                        )}
-                      </button>
-                    </td>
+                transacoesAgrupadasPorDia.map((grupo) => (
+                  <Fragment key={grupo.data}>
+                    <tr className="bg-gray-50/90 dark:bg-slate-800/70 border-y border-gray-100 dark:border-slate-800">
+                      <td colSpan={6} className="px-5 py-2.5">
+                        <div className="flex items-center justify-between text-xs">
+                          <div className="flex items-center gap-2">
+                            <span className="font-black uppercase tracking-wider text-gray-600 dark:text-slate-300">
+                              {grupo.rotulo}
+                            </span>
+                            <span className="px-2 py-0.5 rounded-full bg-gray-200/70 dark:bg-slate-700 text-gray-600 dark:text-slate-300 font-bold text-[11px]">
+                              {grupo.itens.length}{' '}
+                              {grupo.itens.length === 1 ? 'item' : 'itens'}
+                            </span>
+                          </div>
 
-                    <td className="px-5 py-4 font-bold text-gray-900 dark:text-white flex items-center gap-2">
-                      <span>{item.description}</span>
-                      {item.isFixed && (
-                        <span title="Conta Fixa Mensal" className="px-2 py-0.5 text-[10px] font-extrabold bg-teal-50 dark:bg-teal-900/30 text-teal-600 dark:text-teal-400 rounded-full flex items-center gap-1">
-                          Conta Fixa
-                        </span>
-                      )}
-                      {item.isRecurrent && (
-                        <span title="Despesa Fixa Recorrente" className="px-2 py-0.5 text-[10px] font-extrabold bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 rounded-full flex items-center gap-1">
-                          <Repeat className="w-3 h-3" /> Fixo
-                        </span>
-                      )}
-                      {item.isInstallment && (
-                        <span title="Compra Parcelada" className="px-2 py-0.5 text-[10px] font-extrabold bg-purple-50 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400 rounded-full flex items-center gap-1">
-                          <CreditCard className="w-3 h-3" /> {item.currentInstallment}/{item.numInstallments}x
-                        </span>
-                      )}
-                    </td>
+                          <span
+                            className={`font-black tabular-nums ${
+                              grupo.subtotal >= 0
+                                ? 'text-teal-600 dark:text-teal-400'
+                                : 'text-orange-600 dark:text-orange-400'
+                            }`}
+                          >
+                            Saldo do dia: {grupo.subtotal >= 0 ? '+' : '-'}{' '}
+                            {formatAmount(Math.abs(grupo.subtotal))}
+                          </span>
+                        </div>
+                      </td>
+                    </tr>
 
-                    <td className="px-5 py-4 text-sm text-gray-600 dark:text-slate-300">
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-gray-100 dark:bg-slate-800 text-xs font-semibold">
-                        <span className="w-2 h-2 rounded-full" style={{ backgroundColor: item.categoryColor }}></span>
-                        {item.category}
-                      </span>
-                    </td>
+                    {grupo.itens.map((item) => (
+                      <tr key={item.id} className="hover:bg-gray-50 dark:hover:bg-slate-800/40 transition">
+                        <td className="px-5 py-4">
+                          <button
+                            type="button"
+                            disabled={Boolean(togglingIds[item.id])}
+                            onClick={() => handleToggleStatus(item.id, item.status)}
+                            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold transition shadow-sm cursor-pointer disabled:opacity-60 disabled:cursor-wait ${
+                              item.status === 'pago'
+                                ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/60 hover:bg-emerald-100'
+                                : 'bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 border border-amber-200 dark:border-amber-800/60 hover:bg-amber-100'
+                            }`}
+                            title="Clique para alternar o status (Pago vs Pendente)"
+                          >
+                            {item.status === 'pago' ? (
+                              <>
+                                <CheckCircle2 className="w-3.5 h-3.5" /> Pago
+                              </>
+                            ) : (
+                              <>
+                                <Clock className="w-3.5 h-3.5" /> Pendente
+                              </>
+                            )}
+                          </button>
+                        </td>
 
-                    <td className="px-5 py-4 text-sm text-gray-500 dark:text-slate-400">
-                      {formatDate(item.dueDate || item.date)}
-                    </td>
+                        <td className="px-5 py-4 font-bold text-gray-900 dark:text-white flex items-center gap-2">
+                          <span>{item.description}</span>
+                          {item.isFixed && (
+                            <span title="Conta Fixa Mensal" className="px-2 py-0.5 text-[10px] font-extrabold bg-teal-50 dark:bg-teal-900/30 text-teal-600 dark:text-teal-400 rounded-full flex items-center gap-1">
+                              Conta Fixa
+                            </span>
+                          )}
+                          {item.isRecurrent && (
+                            <span title="Despesa Fixa Recorrente" className="px-2 py-0.5 text-[10px] font-extrabold bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 rounded-full flex items-center gap-1">
+                              <Repeat className="w-3 h-3" /> Fixo
+                            </span>
+                          )}
+                          {item.isInstallment && (
+                            <span title="Compra Parcelada" className="px-2 py-0.5 text-[10px] font-extrabold bg-purple-50 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400 rounded-full flex items-center gap-1">
+                              <CreditCard className="w-3 h-3" /> {item.currentInstallment}/{item.numInstallments}x
+                            </span>
+                          )}
+                        </td>
 
-                    <td
-                      className={`px-5 py-4 text-right font-black ${
-                        item.type === 'receita'
-                          ? 'text-teal-600 dark:text-teal-400'
-                          : 'text-orange-600 dark:text-orange-400'
-                      }`}
-                    >
-                      {item.type === 'receita' ? '+' : '-'}{' '}
-                      {formatAmount(item.value)}
-                    </td>
+                        <td className="px-5 py-4 text-sm text-gray-600 dark:text-slate-300">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-gray-100 dark:bg-slate-800 text-xs font-semibold">
+                            <span className="w-2 h-2 rounded-full" style={{ backgroundColor: item.categoryColor }}></span>
+                            {item.category}
+                          </span>
+                        </td>
 
-                    <td className="px-5 py-4 text-right space-x-1">
-                      <button
-                        onClick={() => handleToggleStatus(item.id, item.status)}
-                        className={`p-2 rounded-lg transition ${
-                          item.status === 'pago'
-                            ? 'text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-900/30'
-                            : 'text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-900/30'
-                        }`}
-                        title={item.status === 'pago' ? 'Marcar como Pendente' : 'Marcar como Pago'}
-                      >
-                        <Check className="w-4 h-4" />
-                      </button>
+                        <td className="px-5 py-4 text-sm text-gray-500 dark:text-slate-400">
+                          {formatDate(item.dueDate || item.date)}
+                        </td>
 
-                      <button
-                        onClick={() => openEditModal(item)}
-                        className="p-2 text-teal-600 dark:text-teal-400 hover:bg-teal-50 dark:hover:bg-teal-900/30 rounded-lg transition"
-                        title="Editar"
-                      >
-                        <Edit3 className="w-4 h-4" />
-                      </button>
+                        <td
+                          className={`px-5 py-4 text-right font-black tabular-nums ${
+                            item.type === 'receita'
+                              ? 'text-teal-600 dark:text-teal-400'
+                              : 'text-orange-600 dark:text-orange-400'
+                          }`}
+                        >
+                          {item.type === 'receita' ? '+' : '-'}{' '}
+                          {formatAmount(item.value)}
+                        </td>
 
-                      <button
-                        onClick={() => requestDelete(item.id)}
-                        className="p-2 text-rose-500 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-900/30 rounded-lg transition"
-                        title="Excluir"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </td>
-                  </tr>
+                        <td className="px-5 py-4 text-right space-x-1">
+                          <button
+                            type="button"
+                            disabled={Boolean(togglingIds[item.id])}
+                            onClick={() => handleToggleStatus(item.id, item.status)}
+                            className={`p-2 rounded-lg transition disabled:opacity-60 disabled:cursor-wait ${
+                              item.status === 'pago'
+                                ? 'text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-900/30'
+                                : 'text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-900/30'
+                            }`}
+                            title={item.status === 'pago' ? 'Marcar como Pendente' : 'Marcar como Pago'}
+                          >
+                            <Check className="w-4 h-4" />
+                          </button>
+
+                          <button
+                            onClick={() => openEditModal(item)}
+                            className="p-2 text-teal-600 dark:text-teal-400 hover:bg-teal-50 dark:hover:bg-teal-900/30 rounded-lg transition"
+                            title="Editar"
+                          >
+                            <Edit3 className="w-4 h-4" />
+                          </button>
+
+                          <button
+                            onClick={() => requestDelete(item)}
+                            className="p-2 text-rose-500 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-900/30 rounded-lg transition"
+                            title="Excluir"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </Fragment>
                 ))
               )}
             </tbody>
@@ -554,14 +846,46 @@ export default function Transacoes() {
       {/* Modal de Confirmação de Exclusão */}
       <ConfirmModal
         isOpen={isConfirmDeleteOpen}
-        title="Excluir Transação"
-        message="Tem certeza que deseja excluir esta transação? Esta ação não poderá ser desfeita."
+        title={deletingTransaction?.groupId ? 'Excluir Lançamento do Grupo' : 'Excluir Transação'}
+        message={
+          deletingTransaction?.groupId
+            ? 'Este lançamento pertence a uma série recorrente ou parcelada. Escolha o escopo da exclusão:'
+            : 'Tem certeza que deseja excluir esta transação? Esta ação não poderá ser desfeita.'
+        }
         confirmText="Sim, Excluir"
         isDestructive={true}
         isLoading={isDeleting}
         onConfirm={confirmDelete}
-        onCancel={() => setIsConfirmDeleteOpen(false)}
-      />
+        onCancel={() => {
+          setIsConfirmDeleteOpen(false);
+          setDeletingTransaction(null);
+        }}
+      >
+        {deletingTransaction?.groupId && (
+          <div className="space-y-2">
+            {OPCOES_ESCOPO_GRUPO.map((opcao) => (
+              <label
+                key={opcao.valor}
+                className={`flex items-center gap-2.5 p-2.5 rounded-xl border text-xs font-bold cursor-pointer transition ${
+                  deleteScope === opcao.valor
+                    ? 'border-rose-500 bg-rose-50/70 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300'
+                    : 'border-gray-200 dark:border-slate-700 text-gray-700 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-slate-800'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="deleteScope"
+                  value={opcao.valor}
+                  checked={deleteScope === opcao.valor}
+                  onChange={() => setDeleteScope(opcao.valor)}
+                  className="text-rose-600 focus:ring-rose-500"
+                />
+                <span>{opcao.rotulo}</span>
+              </label>
+            ))}
+          </div>
+        )}
+      </ConfirmModal>
 
       {/* Modal de Criação / Edição */}
       <Modal
@@ -670,10 +994,10 @@ export default function Transacoes() {
               </label>
             </div>
 
-            {!editingId && form.type === 'despesa' && (
+            {!editingId && (
               <>
-                <div className="flex items-center justify-between">
-                  <label className="flex items-center gap-2 text-sm font-medium text-gray-700 dark:text-slate-300 cursor-pointer w-full">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="flex items-center gap-2 text-sm font-medium text-gray-700 dark:text-slate-300 cursor-pointer">
                     <input
                       type="checkbox"
                       checked={form.isRecurrent}
@@ -686,48 +1010,100 @@ export default function Transacoes() {
                       }
                       className="w-4 h-4 text-teal-600 rounded border-gray-300 focus:ring-teal-500"
                     />
-                    <span>Despesa Recorrente Automática</span>
-                  </label>
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label className="flex items-center gap-2 text-sm font-medium text-gray-700 dark:text-slate-300 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={form.isInstallment}
-                      onChange={(e) =>
-                        setForm({
-                          ...form,
-                          isInstallment: e.target.checked,
-                          isRecurrent: e.target.checked ? false : form.isRecurrent,
-                        })
-                      }
-                      className="w-4 h-4 text-teal-600 rounded border-gray-300 focus:ring-teal-500"
-                    />
-                    <span>Compra Parcelada (N Meses)</span>
+                    <span>Transação Recorrente Automática</span>
                   </label>
 
-                  {form.isInstallment && (
+                  {form.isRecurrent && !form.isInstallment && (
                     <div className="flex items-center gap-2">
-                      <span className="text-xs text-gray-500">Parcelas:</span>
+                      <span className="text-xs text-gray-500 dark:text-slate-400">
+                        Repetir por quantos meses?
+                      </span>
                       <input
                         type="number"
                         min="2"
-                        max="48"
-                        value={form.numInstallments}
-                        onChange={(e) => setForm({ ...form, numInstallments: e.target.value })}
+                        max="24"
+                        value={form.recurrenceMonths}
+                        onChange={(e) =>
+                          setForm({ ...form, recurrenceMonths: e.target.value })
+                        }
                         className="w-16 px-2 py-1 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-sm font-bold text-center"
                       />
                     </div>
                   )}
                 </div>
 
-                {form.isInstallment && form.value > 0 && form.numInstallments > 1 && (
-                  <p className="text-xs text-teal-600 dark:text-teal-400 font-medium">
-                    {form.numInstallments}x parcelas de R$ {(Number(form.value) / Number(form.numInstallments)).toFixed(2)} / mês
-                  </p>
+                {form.type === 'despesa' && (
+                  <>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className="flex items-center gap-2 text-sm font-medium text-gray-700 dark:text-slate-300 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={form.isInstallment}
+                          onChange={(e) =>
+                            setForm({
+                              ...form,
+                              isInstallment: e.target.checked,
+                              isRecurrent: e.target.checked ? false : form.isRecurrent,
+                            })
+                          }
+                          className="w-4 h-4 text-teal-600 rounded border-gray-300 focus:ring-teal-500"
+                        />
+                        <span>Compra Parcelada (N Meses)</span>
+                      </label>
+
+                      {form.isInstallment && (
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs text-gray-500">Parcelas:</span>
+                          <input
+                            type="number"
+                            min="2"
+                            max="48"
+                            value={form.numInstallments}
+                            onChange={(e) => setForm({ ...form, numInstallments: e.target.value })}
+                            className="w-16 px-2 py-1 border border-gray-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 text-sm font-bold text-center"
+                          />
+                        </div>
+                      )}
+                    </div>
+
+                    {form.isInstallment && form.value > 0 && form.numInstallments > 1 && (
+                      <p className="text-xs text-teal-600 dark:text-teal-400 font-medium">
+                        {form.numInstallments}x parcelas de R$ {(Number(form.value) / Number(form.numInstallments)).toFixed(2)} / mês
+                      </p>
+                    )}
+                  </>
                 )}
               </>
+            )}
+
+            {editingId && editingGroupId && (
+              <div className="pt-2 border-t border-gray-200 dark:border-slate-700 space-y-2">
+                <p className="text-xs font-bold text-gray-700 dark:text-slate-200">
+                  Aplicar alteração em qual escopo?
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {OPCOES_ESCOPO_GRUPO.map((opcao) => (
+                    <label
+                      key={opcao.valor}
+                      className={`flex items-center gap-2 p-2 rounded-xl border text-xs font-bold cursor-pointer transition ${
+                        editScope === opcao.valor
+                          ? 'border-teal-500 bg-teal-50/70 dark:bg-teal-950/30 text-teal-700 dark:text-teal-300'
+                          : 'border-gray-200 dark:border-slate-700 text-gray-600 dark:text-slate-300 bg-white dark:bg-slate-800'
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="editScope"
+                        value={opcao.valor}
+                        checked={editScope === opcao.valor}
+                        onChange={() => setEditScope(opcao.valor)}
+                        className="text-teal-600 focus:ring-teal-500"
+                      />
+                      <span>{opcao.rotulo}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
             )}
           </div>
 
@@ -790,6 +1166,13 @@ export default function Transacoes() {
           </button>
         </form>
       </Modal>
+
+      <ImportarExtratoModal
+        isOpen={isImportModalOpen}
+        onClose={() => setIsImportModalOpen(false)}
+        categories={categories}
+        onSuccess={loadData}
+      />
     </div>
   );
 }

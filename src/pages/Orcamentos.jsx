@@ -204,7 +204,7 @@ export default function Orcamentos() {
 
         <button
           onClick={openCreateModal}
-          className="inline-flex items-center gap-2 bg-gradient-to-r from-orange-600 to-orange-500 text-white px-5 py-3 rounded-xl font-bold shadow-md hover:from-orange-700 hover:to-orange-600 transition"
+          className="inline-flex items-center gap-2 bg-gradient-to-r from-orange-600 to-orange-500 text-white px-5 py-3 rounded-xl font-bold shadow-md hover:from-orange-700 hover:to-orange-600 btn-tactile"
         >
           <Plus className="w-5 h-5" />
           Novo Orçamento
@@ -243,7 +243,7 @@ export default function Orcamentos() {
               return (
                 <div
                   key={budget.id}
-                  className="bg-white dark:bg-gray-800 p-6 rounded-2xl border border-gray-100 dark:border-gray-700/60 shadow-sm flex flex-col justify-between"
+                  className="bg-white dark:bg-gray-800 p-6 rounded-2xl border border-gray-100 dark:border-gray-700/60 hover:border-gray-200 dark:hover:border-gray-600 shadow-sm hover:shadow-md flex flex-col justify-between card-interactive animate-fade-up"
                 >
                   <div>
                     <div className="flex justify-between items-start gap-4">
@@ -264,23 +264,23 @@ export default function Orcamentos() {
                     <div className="mt-6 space-y-2">
                       <div className="flex justify-between text-xs">
                         <span className="text-gray-500 dark:text-gray-400 font-medium">Gasto Atual</span>
-                        <span className="font-black text-gray-900 dark:text-white">{formatAmount(spent)}</span>
+                        <span className="font-black text-gray-900 dark:text-white tabular-nums">{formatAmount(spent)}</span>
                       </div>
 
                       <div className="flex justify-between text-xs">
                         <span className="text-gray-500 dark:text-gray-400 font-medium">Limite Definido</span>
-                        <span className="font-bold text-gray-500 dark:text-gray-400">{formatAmount(budget.limit)}</span>
+                        <span className="font-bold text-gray-500 dark:text-gray-400 tabular-nums">{formatAmount(budget.limit)}</span>
                       </div>
 
                       {/* Barra de Progresso Animada */}
                       <div className="h-3 bg-gray-100 dark:bg-gray-700 rounded-full overflow-hidden mt-2">
                         <div
-                          className={`h-full ${progressBg} rounded-full transition-all duration-500`}
+                          className={`h-full ${progressBg} rounded-full animate-bar-fill`}
                           style={{ width: `${Math.min(100, pct)}%` }}
                         />
                       </div>
 
-                      <p className={`mt-3 text-xs font-bold flex items-center justify-between ${exceeded ? 'text-rose-500' : 'text-teal-600 dark:text-teal-400'}`}>
+                      <p className={`mt-3 text-xs font-bold flex items-center justify-between tabular-nums ${exceeded ? 'text-rose-500' : 'text-teal-600 dark:text-teal-400'}`}>
                         <span>{exceeded ? 'Limite Excedido' : 'Valor Restante'}</span>
                         <span>{exceeded ? `-${formatAmount(spent - budget.limit)}` : formatAmount(budget.limit - spent)}</span>
                       </p>

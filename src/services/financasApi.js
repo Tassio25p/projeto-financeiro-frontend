@@ -47,20 +47,25 @@ export function createTransaction(dadosTransacao) {
   });
 }
 
-export function updateTransactionApi(transacaoId, dadosTransacao) {
-  return request(`/transacoes/${transacaoId}`, {
+export function updateTransactionApi(transacaoId, dadosTransacao, escopo = 'apenas_esta') {
+  const query = escopo ? `?escopo=${encodeURIComponent(escopo)}` : '';
+  return request(`/transacoes/${transacaoId}${query}`, {
     method: 'PUT',
     headers: defaultHeaders(),
     body: JSON.stringify(dadosTransacao),
   });
 }
 
-export function deleteTransactionApi(transacaoId) {
-  return request(`/transacoes/${transacaoId}`, {
+export function deleteTransactionApi(transacaoId, escopo = 'apenas_esta') {
+  const query = escopo ? `?escopo=${encodeURIComponent(escopo)}` : '';
+  return request(`/transacoes/${transacaoId}${query}`, {
     method: 'DELETE',
     headers: defaultHeaders(),
   });
 }
+
+export const updateTransaction = updateTransactionApi;
+export const deleteTransaction = deleteTransactionApi;
 
 export function toggleTransactionStatusApi(transacaoId) {
   return request(`/transacoes/${transacaoId}/toggle-status`, {
@@ -72,6 +77,13 @@ export function toggleTransactionStatusApi(transacaoId) {
 // Dashboard
 export function getDashboardSummary() {
   return request('/dashboard/resumo', {
+    method: 'GET',
+    headers: defaultHeaders(),
+  });
+}
+
+export function getProjecaoFluxo(meses = 6) {
+  return request(`/dashboard/projecao?meses=${meses}`, {
     method: 'GET',
     headers: defaultHeaders(),
   });
@@ -135,6 +147,40 @@ export function updateBudgetApi(orcamentoId, dadosOrcamento) {
 export function deleteBudgetApi(orcamentoId) {
   return request(`/orcamentos/${orcamentoId}`, {
     method: 'DELETE',
+    headers: defaultHeaders(),
+  });
+}
+
+// Importação de Extratos (CSV e OFX)
+export function previewImportacaoExtrato(arquivo) {
+  const formData = new FormData();
+  formData.append('arquivo', arquivo);
+
+  return request('/transacoes/importar/preview', {
+    method: 'POST',
+    body: formData,
+  });
+}
+
+export function confirmarImportacaoExtrato(itens) {
+  return request('/transacoes/importar/confirmar', {
+    method: 'POST',
+    headers: defaultHeaders(),
+    body: JSON.stringify({ itens }),
+  });
+}
+
+// Gamificação (Radar Vivo)
+export function getGamificacaoResumo() {
+  return request('/gamificacao/resumo', {
+    method: 'GET',
+    headers: defaultHeaders(),
+  });
+}
+
+export function registrarCheckinDiario() {
+  return request('/gamificacao/checkin', {
+    method: 'POST',
     headers: defaultHeaders(),
   });
 }

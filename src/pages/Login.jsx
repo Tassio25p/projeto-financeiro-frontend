@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { ArrowLeft } from 'lucide-react';
 import { toast } from 'sonner';
 import { useFinance } from '../context/FinanceContext';
+import ThemeToggleButton from '../components/ThemeToggleButton';
 import { loginUser, loginWithGoogleApi, GOOGLE_CLIENT_ID } from '../services/api';
 
 export default function Login() {
@@ -44,7 +46,7 @@ export default function Login() {
               return;
             }
 
-            navigate('/');
+            navigate('/dashboard');
           } catch (err) {
             setError(err.message || 'Erro ao autenticar com o Google.');
             toast.error(err.message || 'Erro ao autenticar com o Google.');
@@ -78,7 +80,7 @@ export default function Login() {
         return;
       }
 
-      navigate('/');
+      navigate('/dashboard');
     } catch (err) {
       setError(err.message || 'Erro ao fazer login.');
     } finally {
@@ -93,13 +95,23 @@ export default function Login() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-teal-50 via-white to-orange-50 flex items-center justify-center p-5">
-      <div className="w-full max-w-md bg-white rounded-3xl shadow-xl border border-gray-100 p-8">
+    <div className="min-h-screen bg-gradient-to-br from-teal-50 via-white to-orange-50 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 flex items-center justify-center p-5 transition-colors duration-200">
+      <ThemeToggleButton />
+      <div className="w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl shadow-xl border border-gray-100 dark:border-slate-800 p-8">
+        <div className="mb-4">
+          <Link
+            to="/"
+            className="btn-tactile inline-flex items-center gap-1.5 text-xs font-bold text-gray-500 dark:text-slate-400 hover:text-brand-teal dark:hover:text-teal-400 transition"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            Voltar para o início
+          </Link>
+        </div>
         <div className="text-center mb-8">
-          <h1 className="text-4xl font-black text-brand-teal">
+          <h1 className="text-4xl font-black text-brand-teal dark:text-teal-400">
             Finanças<span className="text-brand-orange">.</span>
           </h1>
-          <p className="text-gray-400 text-sm mt-2">
+          <p className="text-gray-400 dark:text-slate-400 text-sm mt-2">
             Acesse seu painel financeiro.
           </p>
         </div>
@@ -108,7 +120,7 @@ export default function Login() {
           type="button"
           onClick={handleGoogleRedirect}
           disabled={loading}
-          className="w-full flex items-center justify-center gap-3 bg-white border border-gray-200 py-3 px-4 rounded-xl font-bold text-gray-700 hover:bg-gray-50 shadow-sm transition group mb-5 disabled:opacity-60"
+          className="w-full flex items-center justify-center gap-3 bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 py-3 px-4 rounded-xl font-bold text-gray-700 dark:text-slate-100 hover:bg-gray-50 dark:hover:bg-slate-700/80 shadow-sm transition group mb-5 disabled:opacity-60"
         >
           <svg className="w-5 h-5" viewBox="0 0 24 24">
             <path
@@ -132,20 +144,20 @@ export default function Login() {
         </button>
 
         <div className="flex items-center gap-3 mb-5">
-          <div className="h-px bg-gray-200 flex-1" />
-          <span className="text-xs text-gray-400 font-bold">ou</span>
-          <div className="h-px bg-gray-200 flex-1" />
+          <div className="h-px bg-gray-200 dark:bg-slate-800 flex-1" />
+          <span className="text-xs text-gray-400 dark:text-slate-500 font-bold">ou</span>
+          <div className="h-px bg-gray-200 dark:bg-slate-800 flex-1" />
         </div>
 
         {error && (
-          <div className="bg-red-50 text-red-600 text-sm font-bold p-3 rounded-xl mb-4">
+          <div className="bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-300 border border-red-100 dark:border-red-900/50 text-sm font-bold p-3 rounded-xl mb-4">
             {error}
           </div>
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-sm font-bold text-gray-700 mb-1">
+            <label className="block text-sm font-bold text-gray-700 dark:text-slate-300 mb-1">
               E-mail
             </label>
             <input
@@ -153,14 +165,14 @@ export default function Login() {
               type="email"
               value={form.email}
               onChange={(e) => setForm({ ...form, email: e.target.value })}
-              className="w-full px-4 py-3 border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-teal-100"
+              className="w-full px-4 py-3 border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-gray-900 dark:text-white rounded-xl outline-none focus:ring-2 focus:ring-teal-100 dark:focus:ring-teal-900/50"
               placeholder="seu@email.com"
             />
           </div>
 
           <div>
             <div className="flex justify-between mb-1">
-              <label className="block text-sm font-bold text-gray-700">
+              <label className="block text-sm font-bold text-gray-700 dark:text-slate-300">
                 Senha
               </label>
 
@@ -177,7 +189,7 @@ export default function Login() {
               type="password"
               value={form.password}
               onChange={(e) => setForm({ ...form, password: e.target.value })}
-              className="w-full px-4 py-3 border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-teal-100"
+              className="w-full px-4 py-3 border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-gray-900 dark:text-white rounded-xl outline-none focus:ring-2 focus:ring-teal-100 dark:focus:ring-teal-900/50"
               placeholder="••••••••"
             />
           </div>
@@ -190,7 +202,7 @@ export default function Login() {
           </button>
         </form>
 
-        <p className="text-center text-sm text-gray-500 mt-6">
+        <p className="text-center text-sm text-gray-500 dark:text-slate-400 mt-6">
           Ainda não tem conta?{' '}
           <Link
             to="/registro"

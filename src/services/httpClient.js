@@ -37,9 +37,10 @@ export function defaultHeaders() {
 
 export async function request(endpoint, options = {}) {
   const url = `${API_URL}${endpoint}`;
+  const ehFormData = options.body instanceof FormData;
 
   const headers = {
-    ...defaultHeaders(),
+    ...(ehFormData ? {} : defaultHeaders()),
     ...options.headers,
   };
 
@@ -75,8 +76,15 @@ export async function request(endpoint, options = {}) {
   }
 
   if (!response.ok) {
-    const mensagemErro = payload?.detail || 'Erro ao comunicar com a API.';
-    throw new Error(mensagemErro);
+    const mensagemErro =
+      payload?.detail ||
+      (response.status === 429
+        ? 'Muitas tentativas em sequência. Aguarde um minuto e tente novamente.'
+        : payload?.error) ||
+      'Erro ao comunicar com a API.';
+    const erro = new Error(mensagemErro);
+    erro.status = response.status;
+    throw erro;
   }
 
   return payload;

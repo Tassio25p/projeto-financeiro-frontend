@@ -9,7 +9,8 @@ export default function ConfirmModal({
   isDestructive = true,
   onConfirm,
   onCancel,
-  isLoading = false
+  isLoading = false,
+  children = null,
 }) {
   if (!isOpen) return null;
 
@@ -42,6 +43,7 @@ export default function ConfirmModal({
             <p className="mt-2 text-sm text-gray-600 dark:text-slate-300">
               {message}
             </p>
+            {children && <div className="mt-4">{children}</div>}
           </div>
         </div>
 
