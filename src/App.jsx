@@ -1,3 +1,4 @@
+import { Suspense, lazy } from 'react';
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import { Toaster } from 'sonner';
 import { FinanceProvider } from './context/FinanceContext';
@@ -5,17 +6,24 @@ import { ThemeProvider } from './context/ThemeContext';
 import { PrivacyProvider } from './context/PrivacyContext';
 import Sidebar from './components/Sidebar';
 import PrivateRoute from './components/PrivateRoute';
-import Dashboard from './pages/Dashboard';
-import Transacoes from './pages/Transacoes';
-import Categorias from './pages/Categorias';
-import ResumoConsumo from './pages/ResumoConsumo';
-import Metas from './pages/Metas';
-import Orcamentos from './pages/Orcamentos';
-import Perfil from './pages/Perfil';
-import Login from './pages/Login';
-import Registro from './pages/Registro';
-import RecuperarSenha from './pages/RecuperarSenha';
-import ConfiguracaoInicial from './pages/ConfiguracaoInicial';
+
+const Dashboard = lazy(() => import('./pages/Dashboard'));
+const Transacoes = lazy(() => import('./pages/Transacoes'));
+const Categorias = lazy(() => import('./pages/Categorias'));
+const ResumoConsumo = lazy(() => import('./pages/ResumoConsumo'));
+const Metas = lazy(() => import('./pages/Metas'));
+const Orcamentos = lazy(() => import('./pages/Orcamentos'));
+const Perfil = lazy(() => import('./pages/Perfil'));
+const Login = lazy(() => import('./pages/Login'));
+const Registro = lazy(() => import('./pages/Registro'));
+const RecuperarSenha = lazy(() => import('./pages/RecuperarSenha'));
+const ConfiguracaoInicial = lazy(() => import('./pages/ConfiguracaoInicial'));
+
+const PageLoader = (
+  <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-slate-900">
+    <div className="w-8 h-8 border-4 border-teal-500 border-t-transparent rounded-full animate-spin"></div>
+  </div>
+);
 
 function App() {
   return (
@@ -24,11 +32,19 @@ function App() {
         <FinanceProvider>
           <Toaster richColors position="top-right" closeButton />
           <Router>
-            <Routes>
+            <Suspense fallback={PageLoader}>
+              <Routes>
               <Route path="/login" element={<Login />} />
               <Route path="/registro" element={<Registro />} />
               <Route path="/recuperar-senha" element={<RecuperarSenha />} />
-              <Route path="/configuracao-inicial" element={<ConfiguracaoInicial />} />
+              <Route
+                path="/configuracao-inicial"
+                element={
+                  <PrivateRoute>
+                    <ConfiguracaoInicial />
+                  </PrivateRoute>
+                }
+              />
 
               <Route
                 path="/*"
@@ -53,6 +69,7 @@ function App() {
                 }
               />
             </Routes>
+            </Suspense>
           </Router>
         </FinanceProvider>
       </PrivacyProvider>
@@ -60,4 +77,4 @@ function App() {
   );
 }
 
-export default App;
+export default App;

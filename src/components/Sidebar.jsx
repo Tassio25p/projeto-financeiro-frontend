@@ -33,11 +33,9 @@ export default function Sidebar() {
   const { isDark, toggleTheme } = useTheme();
   const { isPrivate, togglePrivacy } = usePrivacy();
 
-  function handleLogout() {
-    removeToken();
-    localStorage.removeItem('financas-auth');
-    localStorage.removeItem('financas-app-data-v2');
-    navigate('/login');
+  async function handleLogout() {
+    await removeToken();
+    navigate('/login', { replace: true });
   }
 
   const isActive = (path) => {
@@ -128,4 +126,4 @@ export default function Sidebar() {
     </aside>
   );
 }
-
+

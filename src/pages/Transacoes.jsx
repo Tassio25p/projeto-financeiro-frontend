@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Download, Plus, Search, Calendar, Filter, Trash2, Edit3, Repeat, CreditCard, CheckCircle2, Clock, Check } from 'lucide-react';
+import { Download, Plus, Search, Trash2, Edit3, Repeat, CreditCard, CheckCircle2, Clock, Check } from 'lucide-react';
 import { toast } from 'sonner';
 
 import Modal from '../components/Modal';
@@ -55,7 +55,7 @@ export default function Transacoes() {
   const [statusFilter, setStatusFilter] = useState('todos');
   const [monthFilter, setMonthFilter] = useState(currentMonthKey());
   const [startDateFilter, setStartDateFilter] = useState('');
-  const [endDateFilter, setEndDateFilter] = useState('');
+  const [endDateFilter] = useState('');
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -116,7 +116,7 @@ export default function Transacoes() {
     loadData();
   }, []);
 
-  async function handleToggleStatus(id, currentStatus) {
+  async function handleToggleStatus(id) {
     try {
       const updated = await toggleTransactionStatusApi(id);
       const novoStatus = updated.status;

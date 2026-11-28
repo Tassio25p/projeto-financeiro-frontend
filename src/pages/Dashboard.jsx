@@ -13,8 +13,9 @@ import { Plus, TrendingUp, TrendingDown, ArrowRight, Edit3, AlertTriangle, Clock
 import { toast } from 'sonner';
 
 import Modal from '../components/Modal';
-import { getDashboardSummary, getCurrentUser, updateCurrentUser, getTransactions, toggleTransactionStatusApi } from '../services/api';
+import { getDashboardSummary, updateCurrentUser, getTransactions, toggleTransactionStatusApi } from '../services/api';
 import { formatDate } from '../utils/formatters';
+import { useFinance } from '../context/FinanceContext';
 import { usePrivacy } from '../context/PrivacyContext';
 import { SkeletonCard, SkeletonChart } from '../components/Skeleton';
 import EmptyState from '../components/EmptyState';
@@ -86,6 +87,7 @@ function StatCard({ title, value, description, tone = 'teal', variation, onEdit 
 }
 
 export default function Dashboard() {
+  const { user, updateUser } = useFinance();
   const { formatAmount, isPrivate } = usePrivacy();
 
   const [summary, setSummary] = useState({
@@ -107,7 +109,7 @@ export default function Dashboard() {
   });
 
   const [allTransactions, setAllTransactions] = useState([]);
-  const [userInitialBalance, setUserInitialBalance] = useState(0);
+  const userInitialBalance = Number(user?.initialBalance || 0);
 
   const [loading, setLoading] = useState(true);
 
@@ -119,9 +121,8 @@ export default function Dashboard() {
   async function loadDashboard() {
     try {
       setLoading(true);
-      const [summaryData, userData, txsData] = await Promise.all([
+      const [summaryData, txsData] = await Promise.all([
         getDashboardSummary(),
-        getCurrentUser(),
         getTransactions(),
       ]);
 
@@ -143,9 +144,8 @@ export default function Dashboard() {
         orcamentos: summaryData.orcamentos || [],
       });
 
-      setUserInitialBalance(Number(userData.saldo_inicial || 0));
       setAllTransactions(txsData || []);
-    } catch (err) {
+    } catch {
       toast.error('Erro ao carregar os dados do dashboard.');
     } finally {
       setLoading(false);
@@ -161,19 +161,14 @@ export default function Dashboard() {
       await toggleTransactionStatusApi(id);
       toast.success('Conta marcada como PAGA com sucesso!');
       await loadDashboard();
-    } catch (err) {
+    } catch {
       toast.error('Erro ao atualizar status da conta.');
     }
   }
 
-  async function openEditInitialBalance() {
-    try {
-      const user = await getCurrentUser();
-      setInitialBalanceForm(String(user.saldo_inicial || 0));
-      setIsEditInitialBalanceOpen(true);
-    } catch (err) {
-      toast.error('Erro ao obter saldo inicial do perfil.');
-    }
+  function openEditInitialBalance() {
+    setInitialBalanceForm(String(userInitialBalance || 0));
+    setIsEditInitialBalanceOpen(true);
   }
 
   async function handleSaveInitialBalance(e) {
@@ -181,9 +176,11 @@ export default function Dashboard() {
     setSavingInitialBalance(true);
 
     try {
+      const novoSaldo = Number(initialBalanceForm || 0);
       await updateCurrentUser({
-        saldo_inicial: Number(initialBalanceForm || 0),
+        saldo_inicial: novoSaldo,
       });
+      updateUser({ initialBalance: novoSaldo });
       toast.success('Saldo inicial atualizado com sucesso!');
       setIsEditInitialBalanceOpen(false);
       await loadDashboard();

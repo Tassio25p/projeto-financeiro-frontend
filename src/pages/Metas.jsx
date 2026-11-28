@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Plus, Target, Trash2, Edit3, CheckCircle2, Calendar } from 'lucide-react';
+import { Plus, Target, Trash2, Edit3, Calendar } from 'lucide-react';
 import { toast } from 'sonner';
 
 import Modal from '../components/Modal';

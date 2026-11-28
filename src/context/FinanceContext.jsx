@@ -1,241 +1,131 @@
-import { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import { currentMonthKey } from '../utils/formatters';
-import { getCurrentUser } from '../services/api';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { CACHE_DATA_KEY, SESSION_HINT_KEY, hasSessionHint } from '../services/httpClient';
+import { getCurrentUser } from '../services/usuarioApi';
 
-const STORAGE_KEY = 'financas-app-data-v2';
-
-const initialData = {
-  user: {
-    name: '',
-    email: '',
-    phone: '',
-    photoUrl: '',
-    monthlyIncome: 0,
-    initialBalance: 0,
-    setupCompleted: false,
-  },
-  categories: [],
-  transactions: [],
-  goals: [],
-  budgets: [],
+const initialUser = {
+  name: '',
+  email: '',
+  phone: '',
+  photoUrl: '',
+  monthlyIncome: 0,
+  initialBalance: 0,
+  setupCompleted: false,
+  hasPassword: true,
 };
 
 const FinanceContext = createContext(null);
 
-function loadData() {
+function loadCachedUser() {
   try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    return saved ? { ...initialData, ...JSON.parse(saved) } : initialData;
+    const saved = localStorage.getItem(CACHE_DATA_KEY);
+    if (!saved) return initialUser;
+    const parsed = JSON.parse(saved);
+    return { ...initialUser, ...(parsed.user || {}) };
   } catch {
-    return initialData;
+    return initialUser;
   }
 }
 
-function persist(data) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+function persistCachedUser(usuario) {
+  localStorage.setItem(CACHE_DATA_KEY, JSON.stringify({ user: usuario }));
+}
+
+function mapUsuarioFromApi(usuarioApi) {
+  return {
+    name: usuarioApi.nome || '',
+    email: usuarioApi.email || '',
+    phone: usuarioApi.telefone || '',
+    photoUrl: usuarioApi.foto_url || '',
+    monthlyIncome: Number(usuarioApi.renda_mensal || 0),
+    initialBalance: Number(usuarioApi.saldo_inicial || 0),
+    setupCompleted: Boolean(usuarioApi.configuracao_inicial_concluida),
+    hasPassword: Boolean(usuarioApi.tem_senha),
+  };
 }
 
 export function FinanceProvider({ children }) {
-  const [data, setData] = useState(loadData);
+  const [user, setUser] = useState(loadCachedUser);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [isAuthLoading, setIsAuthLoading] = useState(() => hasSessionHint());
+  const inFlightAuthRef = useRef(null);
 
-  useEffect(() => {
-    async function loadCurrentUserFromApi() {
-      try {
-        const userData = await getCurrentUser();
-
-        setData((current) => {
-          const next = {
-            ...current,
-            user: {
-              ...current.user,
-              name: userData.nome || '',
-              email: userData.email || '',
-              phone: userData.telefone || '',
-              photoUrl: userData.foto_url || '',
-              monthlyIncome: Number(userData.renda_mensal || 0),
-              initialBalance: Number(userData.saldo_inicial || 0),
-              setupCompleted: Boolean(userData.configuracao_inicial_concluida),
-            },
-          };
-
-          persist(next);
-          return next;
-        });
-      } catch (error) {
-        // Usuário não autenticado
-        setData(initialData);
-      }
+  const refreshUser = useCallback(async () => {
+    if (!hasSessionHint()) {
+      setUser(initialUser);
+      setIsAuthenticated(false);
+      setIsAuthLoading(false);
+      return null;
     }
 
-    loadCurrentUserFromApi();
+    // Deduplica chamadas simultâneas (ex.: StrictMode ou evento auth-changed + login) em uma única ida a /usuarios/me.
+    if (inFlightAuthRef.current) {
+      return inFlightAuthRef.current;
+    }
 
-    window.addEventListener('auth-changed', loadCurrentUserFromApi);
+    const requestPromise = (async () => {
+      setIsAuthLoading(true);
+      try {
+        const usuarioApi = await getCurrentUser();
+        const usuarioNormalizado = mapUsuarioFromApi(usuarioApi);
 
-    return () => {
-      window.removeEventListener('auth-changed', loadCurrentUserFromApi);
-    };
+        setUser(usuarioNormalizado);
+        persistCachedUser(usuarioNormalizado);
+        setIsAuthenticated(true);
+        return usuarioApi;
+      } catch {
+        localStorage.removeItem(SESSION_HINT_KEY);
+        setUser(initialUser);
+        setIsAuthenticated(false);
+        return null;
+      } finally {
+        setIsAuthLoading(false);
+        inFlightAuthRef.current = null;
+      }
+    })();
+
+    inFlightAuthRef.current = requestPromise;
+    return requestPromise;
   }, []);
 
+  useEffect(() => {
+    if (hasSessionHint()) {
+      void refreshUser();
+    }
 
-
-
-
-  function updateData(updater) {
-    setData((current) => {
-      const next = typeof updater === 'function' ? updater(current) : updater;
-      persist(next);
-      return next;
-    });
-  }
-
-  function addTransaction(transaction) {
-    updateData((current) => ({
-      ...current,
-      transactions: [
-        { id: Date.now(), value: Number(transaction.value), ...transaction },
-        ...current.transactions,
-      ],
-    }));
-  }
-
-  function updateTransaction(id, transaction) {
-    updateData((current) => ({
-      ...current,
-      transactions: current.transactions.map((item) =>
-        item.id === id ? { ...item, ...transaction, value: Number(transaction.value) } : item
-      ),
-    }));
-  }
-
-  function deleteTransaction(id) {
-    updateData((current) => ({
-      ...current,
-      transactions: current.transactions.filter((item) => item.id !== id),
-    }));
-  }
-
-  function addCategory(category) {
-    updateData((current) => ({
-      ...current,
-      categories: [{ id: Date.now(), color: 'teal', ...category }, ...current.categories],
-    }));
-  }
-
-  function updateCategory(id, category) {
-    updateData((current) => ({
-      ...current,
-      categories: current.categories.map((item) => (item.id === id ? { ...item, ...category } : item)),
-    }));
-  }
-
-  function deleteCategory(id) {
-    updateData((current) => ({
-      ...current,
-      categories: current.categories.filter((item) => item.id !== id),
-    }));
-  }
-
-  function addGoal(goal) {
-    updateData((current) => ({
-      ...current,
-      goals: [{ id: Date.now(), saved: Number(goal.saved || 0), target: Number(goal.target), ...goal }, ...current.goals],
-    }));
-  }
-
-  function updateGoal(id, goal) {
-    updateData((current) => ({
-      ...current,
-      goals: current.goals.map((item) =>
-        item.id === id ? { ...item, ...goal, target: Number(goal.target), saved: Number(goal.saved) } : item
-      ),
-    }));
-  }
-
-  function deleteGoal(id) {
-    updateData((current) => ({
-      ...current,
-      goals: current.goals.filter((item) => item.id !== id),
-    }));
-  }
-
-  function addBudget(budget) {
-    updateData((current) => ({
-      ...current,
-      budgets: [{ id: Date.now(), limit: Number(budget.limit), ...budget }, ...current.budgets],
-    }));
-  }
-
-  function updateBudget(id, budget) {
-    updateData((current) => ({
-      ...current,
-      budgets: current.budgets.map((item) =>
-        item.id === id ? { ...item, ...budget, limit: Number(budget.limit) } : item
-      ),
-    }));
-  }
-
-  function deleteBudget(id) {
-    updateData((current) => ({
-      ...current,
-      budgets: current.budgets.filter((item) => item.id !== id),
-    }));
-  }
-
-  function updateUser(user) {
-    updateData((current) => ({ ...current, user: { ...current.user, ...user } }));
-  }
-
-  function resetData() {
-    persist(initialData);
-    setData(initialData);
-  }
-
-  const stats = useMemo(() => {
-    const income = data.transactions
-      .filter((item) => item.type === 'receita')
-      .reduce((total, item) => total + Number(item.value), 0);
-
-    const expense = data.transactions
-      .filter((item) => item.type === 'despesa')
-      .reduce((total, item) => total + Number(item.value), 0);
-
-    const month = currentMonthKey();
-    const monthTransactions = data.transactions.filter((item) => item.date?.slice(0, 7) === month);
-    const monthIncome = monthTransactions
-      .filter((item) => item.type === 'receita')
-      .reduce((total, item) => total + Number(item.value), 0);
-    const monthExpense = monthTransactions
-      .filter((item) => item.type === 'despesa')
-      .reduce((total, item) => total + Number(item.value), 0);
-
-    return {
-      income,
-      expense,
-      balance: income - expense,
-      monthIncome,
-      monthExpense,
-      monthBalance: monthIncome - monthExpense,
+    const handleAuthChange = () => {
+      void refreshUser();
     };
-  }, [data.transactions]);
 
-  const value = {
-    ...data,
-    stats,
-    addTransaction,
-    updateTransaction,
-    deleteTransaction,
-    addCategory,
-    updateCategory,
-    deleteCategory,
-    addGoal,
-    updateGoal,
-    deleteGoal,
-    addBudget,
-    updateBudget,
-    deleteBudget,
-    updateUser,
-    resetData,
-  };
+    window.addEventListener('auth-changed', handleAuthChange);
+    return () => {
+      window.removeEventListener('auth-changed', handleAuthChange);
+    };
+  }, [refreshUser]);
+
+  const updateUser = useCallback((camposAtualizados) => {
+    setUser((usuarioAtual) => {
+      const proximoUsuario = { ...usuarioAtual, ...camposAtualizados };
+      persistCachedUser(proximoUsuario);
+      return proximoUsuario;
+    });
+  }, []);
+
+  const resetData = useCallback(() => {
+    persistCachedUser(initialUser);
+    setUser(initialUser);
+  }, []);
+
+  const value = useMemo(
+    () => ({
+      user,
+      isAuthenticated,
+      isAuthLoading,
+      refreshUser,
+      updateUser,
+      resetData,
+    }),
+    [user, isAuthenticated, isAuthLoading, refreshUser, updateUser, resetData]
+  );
 
   return <FinanceContext.Provider value={value}>{children}</FinanceContext.Provider>;
 }

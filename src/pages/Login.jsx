@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
-import { loginUser, loginWithGoogleApi, getCurrentUser, GOOGLE_CLIENT_ID } from '../services/api';
+import { useFinance } from '../context/FinanceContext';
+import { loginUser, loginWithGoogleApi, GOOGLE_CLIENT_ID } from '../services/api';
 
 export default function Login() {
   const navigate = useNavigate();
+  const { refreshUser } = useFinance();
 
   const [form, setForm] = useState({
     email: '',
@@ -32,7 +34,10 @@ export default function Login() {
             await loginWithGoogleApi(accessToken);
             toast.success('Login com Google realizado com sucesso!');
 
-            const userData = await getCurrentUser();
+            const userData = await refreshUser();
+            if (!userData) {
+              throw new Error('Não foi possível carregar os dados da sessão.');
+            }
 
             if (!userData.configuracao_inicial_concluida) {
               navigate('/configuracao-inicial');
@@ -51,7 +56,7 @@ export default function Login() {
     }
 
     handleOAuthRedirect();
-  }, [navigate]);
+  }, [navigate, refreshUser]);
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -63,7 +68,10 @@ export default function Login() {
         email: form.email,
         senha: form.password,
       });
-      const userData = await getCurrentUser();
+      const userData = await refreshUser();
+      if (!userData) {
+        throw new Error('Não foi possível validar a sessão.');
+      }
 
       if (!userData.configuracao_inicial_concluida) {
         navigate('/configuracao-inicial');
