@@ -2,7 +2,7 @@ import { Suspense, lazy, useState } from 'react';
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import { Menu, Plus } from 'lucide-react';
 import { Toaster } from 'sonner';
-import { FinanceProvider } from './context/FinanceContext';
+import { FinanceProvider, useFinance } from './context/FinanceContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { PrivacyProvider } from './context/PrivacyContext';
 import Sidebar from './components/Sidebar';
@@ -78,6 +78,24 @@ function AuthenticatedShell({ children }) {
   );
 }
 
+function HomeRoute() {
+  const { isAuthenticated, isAuthLoading } = useFinance();
+
+  if (isAuthLoading) {
+    return PageLoader;
+  }
+
+  if (isAuthenticated) {
+    return (
+      <AuthenticatedShell>
+        <Dashboard />
+      </AuthenticatedShell>
+    );
+  }
+
+  return <Landing />;
+}
+
 function App() {
   return (
     <ThemeProvider>
@@ -87,7 +105,7 @@ function App() {
           <Router>
             <Suspense fallback={PageLoader}>
               <Routes>
-                <Route path="/" element={<Landing />} />
+                <Route path="/" element={<HomeRoute />} />
                 <Route path="/login" element={<Login />} />
                 <Route path="/registro" element={<Registro />} />
                 <Route path="/recuperar-senha" element={<RecuperarSenha />} />

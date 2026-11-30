@@ -50,6 +50,7 @@ export default function Sidebar({
   }
 
   const isActive = (path) => {
+    if (path === '/dashboard' && location.pathname === '/') return true;
     return location.pathname.startsWith(path);
   };
 

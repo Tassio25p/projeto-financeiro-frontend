@@ -5,7 +5,7 @@ const API_URL = import.meta.env.VITE_API_URL || '/api';
 export const SESSION_HINT_KEY = 'has_session';
 export const CACHE_DATA_KEY = 'financas-app-data-v2';
 
-const PUBLIC_ROUTES = ['/login', '/registro', '/recuperar-senha'];
+const PUBLIC_ROUTES = ['/', '/login', '/registro', '/recuperar-senha'];
 const AUTH_LOGIN_ENDPOINTS = ['/auth/login', '/auth/google'];
 
 export function hasSessionHint() {
@@ -85,6 +85,12 @@ export async function request(endpoint, options = {}) {
     const erro = new Error(mensagemErro);
     erro.status = response.status;
     throw erro;
+  }
+
+  if (contentType && contentType.includes('text/html')) {
+    throw new Error(
+      'Resposta inesperada do servidor (HTML em vez de JSON). Verifique a configuração do proxy /api.'
+    );
   }
 
   return payload;
