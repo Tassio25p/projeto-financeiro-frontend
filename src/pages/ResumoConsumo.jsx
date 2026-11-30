@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   Bar,
   BarChart,
+  CartesianGrid,
   Cell,
   Pie,
   PieChart,
@@ -13,14 +14,18 @@ import {
 
 import { getCategories, getTransactions } from '../services/api';
 import { currentMonthKey } from '../utils/formatters';
+import { useFinance } from '../context/FinanceContext';
 import { usePrivacy } from '../context/PrivacyContext';
+import { useTheme } from '../context/ThemeContext';
 import { SkeletonCard } from '../components/Skeleton';
 import EmptyState from '../components/EmptyState';
 
 const COLORS = ['#0d9488', '#ea580c', '#3b82f6', '#a855f7', '#ef4444', '#14b8a6'];
 
 export default function ResumoConsumo() {
-  const { formatAmount } = usePrivacy();
+  const { transacoesVersion } = useFinance();
+  const { formatAmount, isPrivate } = usePrivacy();
+  const { isDark } = useTheme();
 
   const [transactions, setTransactions] = useState([]);
   const [month, setMonth] = useState(currentMonthKey());
@@ -73,7 +78,7 @@ export default function ResumoConsumo() {
 
   useEffect(() => {
     loadData();
-  }, []);
+  }, [transacoesVersion]);
 
   const expenses = useMemo(() => {
     return transactions.filter((item) => {
@@ -204,38 +209,38 @@ export default function ResumoConsumo() {
 
       {/* Grid de 4 Cards com Ticket Médio */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-sm">
+        <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-gray-100 dark:border-slate-800 hover:border-gray-200 dark:hover:border-slate-700 shadow-sm hover:shadow-md card-interactive animate-fade-up stagger-1">
           <p className="text-xs font-black uppercase tracking-widest text-gray-400 dark:text-slate-400">
             Total consumido
           </p>
-          <h3 className="text-2xl font-black text-orange-600 dark:text-orange-400 mt-1">
+          <h3 className="text-2xl font-black text-orange-600 dark:text-orange-400 mt-1 tabular-nums">
             {formatAmount(total)}
           </h3>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-sm">
+        <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-gray-100 dark:border-slate-800 hover:border-gray-200 dark:hover:border-slate-700 shadow-sm hover:shadow-md card-interactive animate-fade-up stagger-2">
           <p className="text-xs font-black uppercase tracking-widest text-gray-400 dark:text-slate-400">
             Qtd de Transações
           </p>
-          <h3 className="text-2xl font-black text-gray-900 dark:text-white mt-1">
+          <h3 className="text-2xl font-black text-gray-900 dark:text-white mt-1 tabular-nums">
             {expenses.length}
           </h3>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-sm">
+        <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-gray-100 dark:border-slate-800 hover:border-gray-200 dark:hover:border-slate-700 shadow-sm hover:shadow-md card-interactive animate-fade-up stagger-3">
           <p className="text-xs font-black uppercase tracking-widest text-gray-400 dark:text-slate-400">
             Ticket Médio / Gasto
           </p>
-          <h3 className="text-2xl font-black text-teal-600 dark:text-teal-400 mt-1">
+          <h3 className="text-2xl font-black text-teal-600 dark:text-teal-400 mt-1 tabular-nums">
             {formatAmount(ticketMedio)}
           </h3>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-sm">
+        <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-gray-100 dark:border-slate-800 hover:border-gray-200 dark:hover:border-slate-700 shadow-sm hover:shadow-md card-interactive animate-fade-up stagger-4">
           <p className="text-xs font-black uppercase tracking-widest text-gray-400 dark:text-slate-400">
             Maior gasto
           </p>
-          <h3 className="text-2xl font-black text-gray-900 dark:text-white mt-1">
+          <h3 className="text-2xl font-black text-gray-900 dark:text-white mt-1 tabular-nums">
             {formatAmount(biggest[0]?.value || 0)}
           </h3>
         </div>
@@ -274,10 +279,10 @@ export default function ResumoConsumo() {
                       `${name} (${props.payload.percent}%)`,
                     ]}
                     contentStyle={{
-                      backgroundColor: '#0F172A',
-                      borderColor: '#1E293B',
+                      backgroundColor: isDark ? '#0F172A' : '#FFFFFF',
+                      borderColor: isDark ? '#334155' : '#E2E8F0',
                       borderRadius: '0.75rem',
-                      color: '#fff',
+                      color: isDark ? '#F8FAFC' : '#0F172A',
                     }}
                   />
                 </PieChart>
@@ -297,7 +302,7 @@ export default function ResumoConsumo() {
                       {entry.name}
                     </span>
                   </div>
-                  <div className="font-bold text-gray-900 dark:text-white flex items-center gap-2">
+                  <div className="font-bold text-gray-900 dark:text-white flex items-center gap-2 tabular-nums">
                     <span>{formatAmount(entry.value)}</span>
                     <span className="text-xs font-mono text-gray-400 dark:text-slate-500">
                       ({entry.percent}%)
@@ -324,15 +329,27 @@ export default function ResumoConsumo() {
           <div className="h-72">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={byCategory}>
-                <XAxis dataKey="category" tick={{ fontSize: 12, fill: '#94A3B8' }} />
-                <YAxis tick={{ fontSize: 12, fill: '#94A3B8' }} />
+                <CartesianGrid
+                  strokeDasharray="3 3"
+                  vertical={false}
+                  stroke={isDark ? '#334155' : '#cbd5e1'}
+                  opacity={isDark ? 0.35 : 0.6}
+                />
+                <XAxis
+                  dataKey="category"
+                  tick={{ fontSize: 12, fill: isDark ? '#94A3B8' : '#64748B' }}
+                />
+                <YAxis
+                  tick={{ fontSize: 12, fill: isDark ? '#94A3B8' : '#64748B' }}
+                  tickFormatter={(val) => (isPrivate ? '•••' : `R$ ${val}`)}
+                />
                 <Tooltip
                   formatter={(value) => formatAmount(value)}
                   contentStyle={{
-                    backgroundColor: '#0F172A',
-                    borderColor: '#1E293B',
+                    backgroundColor: isDark ? '#0F172A' : '#FFFFFF',
+                    borderColor: isDark ? '#334155' : '#E2E8F0',
                     borderRadius: '0.75rem',
-                    color: '#fff',
+                    color: isDark ? '#F8FAFC' : '#0F172A',
                   }}
                 />
                 <Bar
@@ -386,7 +403,7 @@ export default function ResumoConsumo() {
                     {item.category}
                   </td>
 
-                  <td className="px-6 py-4 text-right font-black text-orange-600 dark:text-orange-400">
+                  <td className="px-6 py-4 text-right font-black text-orange-600 dark:text-orange-400 tabular-nums">
                     {formatAmount(item.value)}
                   </td>
                 </tr>

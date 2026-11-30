@@ -1,9 +1,15 @@
-export default function Modal({ isOpen, onClose, children, title }) {
+export default function Modal({
+  isOpen,
+  onClose,
+  children,
+  title,
+  maxWidthClass = 'max-w-lg',
+}) {
   if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-sm overflow-y-auto">
-      <div className="w-[95%] max-w-lg mx-auto p-4 sm:p-6 bg-white dark:bg-zinc-900 border border-gray-100 dark:border-zinc-800 rounded-2xl shadow-xl max-h-[90vh] overflow-y-auto animate-in fade-in zoom-in duration-200 my-auto">
+      <div className={`w-[95%] ${maxWidthClass} mx-auto p-4 sm:p-6 bg-white dark:bg-zinc-900 border border-gray-100 dark:border-zinc-800 rounded-2xl shadow-xl max-h-[90vh] overflow-y-auto animate-modal-enter my-auto`}>
         
         {/* Header do Modal */}
         <div className="pb-3 mb-4 border-b border-gray-100 dark:border-zinc-800 flex justify-between items-center bg-transparent">

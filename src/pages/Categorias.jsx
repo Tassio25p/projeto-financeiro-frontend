@@ -168,7 +168,7 @@ export default function Categorias() {
 
         <button
           onClick={openCreateModal}
-          className="inline-flex items-center gap-2 bg-gradient-to-r from-teal-600 to-teal-500 text-white px-5 py-3 rounded-xl font-bold shadow-md hover:from-teal-700 hover:to-teal-600 transition"
+          className="inline-flex items-center gap-2 bg-gradient-to-r from-teal-600 to-teal-500 text-white px-5 py-3 rounded-xl font-bold shadow-md hover:from-teal-700 hover:to-teal-600 btn-tactile"
         >
           <Plus className="w-5 h-5" />
           Nova Categoria
@@ -177,29 +177,29 @@ export default function Categorias() {
 
       {/* Cards de Resumo */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div className="bg-white dark:bg-gray-800 p-6 rounded-2xl border border-gray-100 dark:border-gray-700/60 shadow-sm">
+        <div className="bg-white dark:bg-gray-800 p-6 rounded-2xl border border-gray-100 dark:border-gray-700/60 shadow-sm hover:shadow-md card-interactive animate-fade-up stagger-1">
           <p className="text-xs font-black uppercase tracking-widest text-gray-400 dark:text-gray-400">
             Total de categorias
           </p>
-          <h3 className="text-2xl font-black text-gray-900 dark:text-white mt-1">
+          <h3 className="text-2xl font-black text-gray-900 dark:text-white mt-1 tabular-nums">
             {categories.length}
           </h3>
         </div>
 
-        <div className="bg-white dark:bg-gray-800 p-6 rounded-2xl border border-gray-100 dark:border-gray-700/60 shadow-sm">
+        <div className="bg-white dark:bg-gray-800 p-6 rounded-2xl border border-gray-100 dark:border-gray-700/60 shadow-sm hover:shadow-md card-interactive animate-fade-up stagger-2">
           <p className="text-xs font-black uppercase tracking-widest text-gray-400 dark:text-gray-400">
             Categorias de Receita
           </p>
-          <h3 className="text-2xl font-black text-teal-600 dark:text-teal-400 mt-1">
+          <h3 className="text-2xl font-black text-teal-600 dark:text-teal-400 mt-1 tabular-nums">
             {receitas}
           </h3>
         </div>
 
-        <div className="bg-white dark:bg-gray-800 p-6 rounded-2xl border border-gray-100 dark:border-gray-700/60 shadow-sm">
+        <div className="bg-white dark:bg-gray-800 p-6 rounded-2xl border border-gray-100 dark:border-gray-700/60 shadow-sm hover:shadow-md card-interactive animate-fade-up stagger-3">
           <p className="text-xs font-black uppercase tracking-widest text-gray-400 dark:text-gray-400">
             Categorias de Despesa
           </p>
-          <h3 className="text-2xl font-black text-orange-600 dark:text-orange-400 mt-1">
+          <h3 className="text-2xl font-black text-orange-600 dark:text-orange-400 mt-1 tabular-nums">
             {despesas}
           </h3>
         </div>

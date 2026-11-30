@@ -16,8 +16,12 @@
       "destination": "https://back-end-projeto-financeir.onrender.com/:path*"
     },
     {
-      "source": "/(.*)",
+      "source": "/api/(.*)",
+      "destination": "https://back-end-projeto-financeir.onrender.com/$1"
+    },
+    {
+      "source": "/((?!api/|api$).*)",
       "destination": "/index.html"
     }
   ]
-}
+}
